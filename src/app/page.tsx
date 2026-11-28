@@ -34,7 +34,8 @@ export default function Home() {
                   <img
                     src={featuredNews.image}
                     alt={featuredNews.title}
-                    loading="lazy"
+                    loading="eager"
+                    fetchPriority="high"
                     decoding="async"
                     style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: featuredNews.imagePosition || "center center", display: "block" }}
                   />
@@ -58,7 +59,7 @@ export default function Home() {
                       <img
                         src={card.image}
                         alt={card.title}
-                        loading="lazy"
+                        loading="eager"
                         decoding="async"
                         style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: card.imagePosition || "center center", display: "block" }}
                       />

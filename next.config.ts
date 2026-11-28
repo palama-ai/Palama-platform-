@@ -21,7 +21,7 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: "/:file(hero-portrait\\.webp|hero-portrait\\.png|hero-avatar-1\\.jpg|hero-avatar-2\\.jpg|hero-avatar-3\\.jpg|hero-card-horizon\\.jpg|hero-card-orb\\.jpg|logo\\.png|logo-light\\.png|window\\.png|apple\\.png)",
+        source: "/:file(.+\\.(?:jpg|jpeg|png|webp|avif|svg|ico))",
         headers: [
           { key: "Cache-Control", value: "public, max-age=86400, s-maxage=2592000, stale-while-revalidate=86400" },
         ],

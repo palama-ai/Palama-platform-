@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { preload } from "react-dom";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -73,6 +74,8 @@ const WORKFLOW_MODES = [
 
 export default function DownloadPage() {
   const supabase = createClient();
+  preload("/download-hero-bg.webp", { as: "image", fetchPriority: "high" });
+  preload("/palama-app-showcase.webp", { as: "image", fetchPriority: "high" });
   const [selectedPlatform, setSelectedPlatform] = useState<"windows" | "macos">("windows");
   const [activeMode, setActiveMode] = useState<string>("execution");
   const [email, setEmail] = useState("");
@@ -468,16 +471,23 @@ export default function DownloadPage() {
 
       <div className="cx-top-stage">
         <div className="cx-hero-backdrop" aria-hidden="true">
-          <img src="/download-hero-bg.jpg" alt="" />
+          <img
+            src="/download-hero-bg.webp"
+            alt=""
+            width={1280}
+            height={714}
+            loading="eager"
+            fetchPriority="high"
+            decoding="sync"
+          />
         </div>
 
         <div className="cx-wrap">
-          {/* 01 — HERO (OpenAI Codex cadence) */}
+          {/* 01 HERO */}
           <section className="cx-hero">
           <motion.div
-            initial={{ opacity: 0, y: 18 }}
+            initial={false}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
           >
             <h1 className="cx-h1">
               Your quiet desktop co-worker, ready to install.
@@ -541,18 +551,18 @@ export default function DownloadPage() {
           </motion.div>
         </section>
 
-        {/* 02 — FULL-WIDTH DESKTOP SHOWCASE */}
-        <motion.div
-          className="cx-showcase"
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-        >
+        {/* 02 FULL-WIDTH DESKTOP SHOWCASE */}
+        <div className="cx-showcase" style={{ aspectRatio: "16 / 9" }}>
           <img
-            src="/palama-app-showcase.jpg"
+            src="/palama-app-showcase.webp"
             alt="Palama Co-Worker desktop application interface"
+            width={1440}
+            height={810}
+            loading="eager"
+            fetchPriority="high"
+            decoding="sync"
           />
-        </motion.div>
+        </div>
 
         {/* 03 — INTERACTIVE WORKFLOW PILLARS */}
         <section className="cx-modes-wrap">
@@ -621,7 +631,14 @@ export default function DownloadPage() {
             {/* Windows Stage */}
             <div className="cx-platform-card">
               <div className="cx-card-art" aria-hidden="true">
-                <img src="/windows-card-bg.jpg" alt="" />
+                <img
+                  src="/windows-card-bg.webp"
+                  alt=""
+                  width={880}
+                  height={491}
+                  loading="eager"
+                  decoding="async"
+                />
               </div>
 
               <div className="cx-card-inner">
@@ -655,7 +672,14 @@ export default function DownloadPage() {
             {/* macOS Waitlist Stage */}
             <div className="cx-platform-card">
               <div className="cx-card-art" aria-hidden="true">
-                <img src="/macos-card-bg.jpg" alt="" />
+                <img
+                  src="/macos-card-bg.webp"
+                  alt=""
+                  width={880}
+                  height={491}
+                  loading="eager"
+                  decoding="async"
+                />
               </div>
 
               <div className="cx-card-inner">
