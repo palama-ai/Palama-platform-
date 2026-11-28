@@ -10,7 +10,6 @@ import {
   Command,
   Monitor,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { MicrosoftStoreBadge } from "../components/ui/MicrosoftStoreBadge";
@@ -439,7 +438,6 @@ export default function DownloadPage() {
           opacity: 0.6;
           cursor: not-allowed;
         }
-        .cx-ok { color: #4ade80; font-size: 0.88rem; margin: 0; }
         .cx-err { color: #f87171; font-size: 0.88rem; margin: 6px 0 0; }
 
         @media (max-width: 860px) {
@@ -701,17 +699,34 @@ export default function DownloadPage() {
                 {state === "done" ? (
                   <div
                     style={{
-                      display: "flex",
+                      display: "inline-flex",
                       alignItems: "center",
-                      gap: 10,
-                      padding: "13px 16px",
-                      borderRadius: 12,
-                      background: "rgba(74, 222, 128, 0.08)",
-                      border: "1px solid rgba(74, 222, 128, 0.22)",
+                      gap: 12,
+                      height: 46,
+                      padding: "0 18px 0 12px",
+                      borderRadius: 9999,
+                      background: "rgba(255, 255, 255, 0.04)",
+                      border: "1px solid rgba(255, 255, 255, 0.14)",
                     }}
                   >
-                    <Sparkles size={15} color="#4ade80" />
-                    <p className="cx-ok">{msg || "You're on the macOS waitlist."}</p>
+                    <span
+                      style={{
+                        width: 22,
+                        height: 22,
+                        borderRadius: 9999,
+                        background: "#ffffff",
+                        color: "#09090b",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <Check size={13} strokeWidth={2.5} />
+                    </span>
+                    <span style={{ color: "#f4f4f5", fontSize: "0.9rem", fontWeight: 500 }}>
+                      {msg || "You're on the macOS waitlist."}
+                    </span>
                   </div>
                 ) : (
                   <form className="cx-form" onSubmit={joinMac}>
