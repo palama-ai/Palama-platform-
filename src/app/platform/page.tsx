@@ -34,7 +34,7 @@ export default function PlatformPage() {
               {
                 title: "Models",
                 href: "/platform/models",
-                desc: "Palama dynamically selects the best model for each sub-task — frontier reasoning models for planning, fast models for extraction, specialized models for vision and code.",
+                desc: "Palama dynamically selects the best model for each sub-task: frontier reasoning models for planning, fast models for extraction, and specialized models for vision and code.",
                 num: "01"
               },
               {

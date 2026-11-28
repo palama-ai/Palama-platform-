@@ -1,21 +1,24 @@
 "use client";
 import Link from "next/link";
 import { motion } from "framer-motion";
+import { MicrosoftStoreBadge, MICROSOFT_STORE_URL } from "../components/ui/MicrosoftStoreBadge";
 
 const products = [
   {
     name: "Palama Co-Worker",
-    href: "/download",
-    desc: "Your AI desktop assistant. It operates your computer directly — files, terminal, browser, and apps — from one prompt.",
-    tag: "Desktop App",
-    cta: "Download",
+    href: MICROSOFT_STORE_URL,
+    external: true,
+    desc: "Your AI desktop assistant for Windows. It operates your computer directly across files, terminal, browser, and apps from one prompt.",
+    tag: "Microsoft Store",
+    cta: "Download from Microsoft Store",
   },
   {
-    name: "Palama Cloud",
+    name: "Workspace & Account",
     href: "/dashboard",
-    desc: "Your cloud workspace with pre-registration, agent history, and account settings. Sign in to claim your spot.",
-    tag: "Cloud",
-    cta: "Join the waitlist",
+    external: false,
+    desc: "Verify your account, link desktop devices, track token quota, and manage your early access profile.",
+    tag: "Account Console",
+    cta: "Open Dashboard",
   },
 ];
 
@@ -28,10 +31,10 @@ export default function ProductsPage() {
             Products
           </div>
           <h1 style={{ fontSize: "clamp(2.2rem, 5vw, 3.4rem)", fontWeight: 700, letterSpacing: "-0.03em", margin: "0 0 16px", color: "#fff" }}>
-            Two ways to work with Palama
+            Palama for your desktop
           </h1>
           <p style={{ fontSize: "1.05rem", color: "#a1a1aa", margin: 0, lineHeight: 1.65 }}>
-            On your desktop today, in your cloud workspace tomorrow.
+            Built for direct execution on your Windows machine. Fast, private, and ready via the Microsoft Store.
           </p>
         </motion.div>
       </section>
@@ -51,12 +54,18 @@ export default function ProductsPage() {
             </span>
             <h2 style={{ fontSize: "1.5rem", fontWeight: 700, margin: 0, color: "#fff" }}>{p.name}</h2>
             <p style={{ fontSize: "0.95rem", color: "#a1a1aa", margin: 0, lineHeight: 1.65, flex: 1 }}>{p.desc}</p>
-            <Link
-              href={p.href}
-              style={{ display: "inline-block", marginTop: 10, padding: "11px 26px", borderRadius: 999, background: "#fff", color: "#000", fontSize: "0.92rem", fontWeight: 650, textDecoration: "none", width: "fit-content" }}
-            >
-              {p.cta}
-            </Link>
+            {p.external ? (
+              <div style={{ marginTop: 10 }}>
+                <MicrosoftStoreBadge size="md" />
+              </div>
+            ) : (
+              <Link
+                href={p.href}
+                style={{ display: "inline-block", marginTop: 10, padding: "11px 26px", borderRadius: 999, background: "transparent", border: "1px solid rgba(255,255,255,0.18)", color: "#fff", fontSize: "0.92rem", fontWeight: 600, textDecoration: "none", width: "fit-content" }}
+              >
+                {p.cta}
+              </Link>
+            )}
           </motion.div>
         ))}
         </div>

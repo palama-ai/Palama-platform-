@@ -176,7 +176,7 @@ export default function ApiConsolePage() {
     }
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   }, [ranged]);
-  const topModel = perModel.length ? perModel[0][0] : "—";
+  const topModel = perModel.length ? perModel[0][0] : "-";
   const perDay = useMemo(() => {
     const m = new Map<string, number>();
     for (const r of ranged) {
@@ -336,11 +336,11 @@ export default function ApiConsolePage() {
                     <h3><Wallet size={15} /> Account Data</h3>
                     <div className="crow">
                       <span className="cdot"><User size={15} /></span>
-                      <span><div className="lb">Account</div><div className="vl" style={{ fontSize: "0.95rem", wordBreak: "break-all" }}>{accountEmail || "—"}</div></span>
+                      <span><div className="lb">Account</div><div className="vl" style={{ fontSize: "0.95rem", wordBreak: "break-all" }}>{accountEmail || "-"}</div></span>
                     </div>
                     <div className="crow">
                       <span className="cdot"><Clock3 size={15} /></span>
-                      <span><div className="lb">Member since</div><div className="vl" style={{ fontSize: "1.05rem" }}>{memberSince || "—"}</div></span>
+                      <span><div className="lb">Member since</div><div className="vl" style={{ fontSize: "1.05rem" }}>{memberSince || "-"}</div></span>
                     </div>
                   </div>
                   <div className="ccard">
@@ -396,7 +396,7 @@ export default function ApiConsolePage() {
                       </span>
                     </div>
                     {analysis === "dist" && (
-                      perModel.length === 0 ? <p style={{ color: "#8b8b93", fontSize: "0.88rem" }}>No calls yet — run your first request below.</p> :
+                      perModel.length === 0 ? <p style={{ color: "#8b8b93", fontSize: "0.88rem" }}>No calls yet. Run your first request below.</p> :
                       perModel.map(([m, n]) => (
                         <div key={m} className="cshare">
                           <span className="mn">{m}</span>
@@ -427,7 +427,7 @@ export default function ApiConsolePage() {
                               <td>{i + 1}</td>
                               <td style={{ fontWeight: 600 }}>{m}</td>
                               <td>{n}</td>
-                              <td>{totalCalls > 0 ? `${Math.round((n / totalCalls) * 100)}%` : "—"}</td>
+                              <td>{totalCalls > 0 ? `${Math.round((n / totalCalls) * 100)}%` : "-"}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -467,7 +467,7 @@ export default function ApiConsolePage() {
                 </form>
                 {freshKey && (
                   <div className="afresh" style={{ background: "#111", borderColor: "#111", marginTop: 12 }}>
-                    <span style={{ fontSize: "0.85rem", fontWeight: 700, color: "#fff" }}>Copy it now — never shown again:</span>
+                    <span style={{ fontSize: "0.85rem", fontWeight: 700, color: "#fff" }}>Copy it now (never shown again):</span>
                     <code style={{ color: "#fff" }}>{freshKey}</code>
                     <div className="arow">
                       <button className="abtn" style={{ background: "#fff", color: "#111" }} onClick={() => copy("fresh", freshKey)}>
@@ -518,7 +518,7 @@ export default function ApiConsolePage() {
                         <tr key={i}>
                           <td style={{ whiteSpace: "nowrap" }}>{new Date(r.created_at).toLocaleString()}</td>
                           <td><code style={{ fontSize: "0.8rem" }}>{r.endpoint}</code></td>
-                          <td>{r.model || "—"}</td>
+                          <td>{r.model || "-"}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -544,7 +544,7 @@ export default function ApiConsolePage() {
                       {models.map((m) => (
                         <tr key={m.id}>
                           <td style={{ fontWeight: 600, fontFamily: "monospace", fontSize: "0.8rem" }}>{m.id}</td>
-                          <td>{m.provider || "—"}</td>
+                          <td>{m.provider || "-"}</td>
                           <td><span className="mpill ok">online</span></td>
                         </tr>
                       ))}

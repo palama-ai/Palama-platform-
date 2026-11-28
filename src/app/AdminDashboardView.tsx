@@ -285,7 +285,7 @@ export default function AdminDashboardView() {
             {stats.totalComputers}
           </div>
           <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-            Cloud machines & desktop nodes
+            Connected machines & desktop nodes
           </div>
         </div>
 
@@ -436,7 +436,7 @@ export default function AdminDashboardView() {
                       {filteredWaitlist.map((row) => (
                         <tr key={row.user_id} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
                           <td style={{ padding: "11px 14px" }}>
-                            <div style={{ fontWeight: 600, color: "var(--text-primary)" }}>{row.full_name || "—"}</div>
+                            <div style={{ fontWeight: 600, color: "var(--text-primary)" }}>{row.full_name || "-"}</div>
                             <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{row.email}</div>
                             {row.use_case && (
                               <div style={{ fontSize: "0.72rem", color: "var(--text-secondary)", marginTop: 3, maxWidth: 240 }}>
@@ -445,7 +445,7 @@ export default function AdminDashboardView() {
                             )}
                           </td>
                           <td style={{ padding: "11px 14px", color: "var(--text-secondary)", fontFamily: "monospace" }}>
-                            {row.phone || "—"}
+                            {row.phone || "-"}
                           </td>
                           <td style={{ padding: "11px 14px", color: "var(--text-secondary)", textTransform: "capitalize" }}>
                             {row.role === "other" && row.role_other ? row.role_other : row.role || "Pending setup"}

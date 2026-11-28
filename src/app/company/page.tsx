@@ -18,7 +18,7 @@ export default function CompanyPage() {
             initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.1 }}
             className="text-editorial" style={{ marginTop: 24 }}
           >
-            Palama is an AI research and deployment company building the universal super-agent — a system capable of autonomously executing complex digital workflows across any tool, model, or application.
+            Palama is an AI research and deployment company building the universal super-agent, a system capable of autonomously executing complex digital workflows across any tool, model, or application.
           </motion.p>
         </div>
       </section>
@@ -30,7 +30,7 @@ export default function CompanyPage() {
             <div>
               <h2 style={{ marginBottom: 24 }}>Our mission</h2>
               <p className="text-editorial">
-                To expand human capability by building AI systems that don't just think — they act. We believe the next phase of computing is not about better chatbots. It's about agents that can be given a goal and trusted to complete it.
+                To expand human capability by building AI systems that don't just think, they act. We believe the next phase of computing is not about better chatbots. It's about agents that can be given a goal and trusted to complete it.
               </p>
             </div>
             <div>

@@ -151,7 +151,7 @@ export default function Page() {
         <h3 style={{ fontSize: "1.5rem", color: "#fff", fontWeight: 400, fontStyle: "italic", lineHeight: 1.5, margin: "0 0 16px 0" }}>
           "Implementing Terms of Use allowed us to scale our operations globally without hiring a single additional devops engineer."
         </h3>
-        <span style={{ color: "#888", fontSize: "0.9rem", textTransform: "uppercase", letterSpacing: "0.1em" }}>— Lead Architect at Global FinTech</span>
+        <span style={{ color: "#888", fontSize: "0.9rem", textTransform: "uppercase", letterSpacing: "0.1em" }}>Lead Architect at Global FinTech</span>
       </div>
 
       <h2 style={{ color: "#fff", fontSize: "2rem", marginBottom: 24, marginTop: 64, fontWeight: 600, letterSpacing: "-0.02em" }}>Future Roadmap</h2>

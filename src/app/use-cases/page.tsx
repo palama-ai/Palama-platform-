@@ -6,7 +6,7 @@ const CASES = [
   {
     id: "business",
     title: "For Business",
-    desc: "Automate repetitive operations, reports, and back-office workflows. Palama operates your existing tools — no migration needed.",
+    desc: "Automate repetitive operations, reports, and back-office workflows. Palama operates your existing tools with no migration needed.",
     video: "/videos/use-case-automation.mp4",
     cta: "Join the waitlist",
     href: "/dashboard",
@@ -62,7 +62,7 @@ export default function UseCasesPage() {
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7 }}>
           <div className="uc-kicker">Use Cases</div>
           <h1 className="uc-title">One assistant, every workflow</h1>
-          <p className="uc-sub">Palama Co-Worker operates your computer directly — in business, in code, at home, and in teams.</p>
+          <p className="uc-sub">Palama Co-Worker operates your computer directly in business, in code, at home, and in teams.</p>
         </motion.div>
       </section>
 

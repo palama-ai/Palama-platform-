@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowRight, Cpu, Globe, ShieldCheck, Command, Plus } from "lucide-react";
+import { MicrosoftStoreBadge } from "./MicrosoftStoreBadge";
 
 export default function PalamaHero() {
   return (
@@ -75,7 +76,7 @@ export default function PalamaHero() {
               fontWeight: 400,
             }}
           >
-            Palama operates your browser, apps, terminal, and files — cleanly
+            Palama operates your browser, apps, terminal, and files cleanly
             from a single workspace built for deep execution.
           </motion.p>
 
@@ -87,38 +88,40 @@ export default function PalamaHero() {
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              gap: 10,
+              gap: 12,
               flexWrap: "wrap",
             }}
           >
+            <MicrosoftStoreBadge size="md" />
             <Link
               href="/download"
               style={{
                 display: "inline-flex",
                 alignItems: "center",
-                gap: 8,
-                background: "#0c0c0f",
-                color: "#ffffff",
-                padding: "11px 22px",
+                gap: 7,
+                height: 48,
+                background: "rgba(255, 255, 255, 0.85)",
+                color: "#0c0c0f",
+                border: "1px solid rgba(12, 12, 15, 0.14)",
+                padding: "0 20px",
                 borderRadius: 9999,
-                fontSize: "0.88rem",
-                fontWeight: 550,
+                fontSize: "0.86rem",
+                fontWeight: 500,
                 textDecoration: "none",
                 letterSpacing: "-0.01em",
-                boxShadow: "0 8px 24px rgba(12, 12, 15, 0.16)",
                 transition: "transform 0.2s ease, background 0.2s ease",
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.transform = "translateY(-1px)";
-                e.currentTarget.style.background = "#1e1e24";
+                e.currentTarget.style.background = "#ffffff";
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.transform = "translateY(0)";
-                e.currentTarget.style.background = "#0c0c0f";
+                e.currentTarget.style.background = "rgba(255, 255, 255, 0.85)";
               }}
             >
-              <span>Download free</span>
-              <ArrowRight size={14} />
+              <span>All platforms</span>
+              <ArrowRight size={13} />
             </Link>
           </motion.div>
         </div>
@@ -315,7 +318,7 @@ export default function PalamaHero() {
               </span>
             </div>
             <div style={{ fontSize: "0.84rem", fontWeight: 600, lineHeight: 1.25, color: "#0c0c0f", letterSpacing: "-0.02em", marginBottom: 4 }}>
-              Desktop & cloud.
+              Desktop sync.
             </div>
             <div style={{ fontSize: "0.7rem", lineHeight: 1.4, color: "#52525b" }}>
               Work seamlessly across devices with live state.

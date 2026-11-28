@@ -86,13 +86,13 @@ export async function GET(request: Request) {
       const isDisconnected = disconnectedDevices.includes(m.id)
       activeDevices.push({
         id: m.id,
-        name: m.name || 'Palama Cloud Runner',
-        os: m.os || 'Linux Cloud',
-        runtime: m.tier || 'Cloud Runner Instance',
+        name: m.name || 'Palama Desktop',
+        os: m.os || 'Windows / Desktop',
+        runtime: m.tier || 'Desktop Runner',
         status: isDisconnected ? 'Disconnected' : m.status === 'ready' ? 'Active' : m.status || 'Idle',
         lastActive: formatDate(m.created_at),
         isCurrent: false,
-        ip: m.ip || 'Cloud Instance',
+        ip: m.ip || 'Desktop Instance',
       })
     }
 

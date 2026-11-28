@@ -19,14 +19,12 @@ const navStructure: NavItem[] = [
       title: "Explore Products",
       links: [
         { label: "Palama Co-Worker", href: "/download" },
-        { label: "Palama Cloud", href: "/dashboard" },
       ]
     },
     subGroup: {
       title: "Get Started",
       links: [
         { label: "Download the App", href: "/download" },
-        { label: "Join the Waitlist", href: "/dashboard" },
       ]
     }
   },
@@ -525,26 +523,49 @@ export function Navigation() {
                       {activeItem.mainGroup.title}
                     </div>
                     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                      {activeItem.mainGroup.links.map((sub, i) => (
-                        <Link
-                          key={i}
-                          href={sub.href}
-                          onClick={() => setActiveDropdown(null)}
-                          style={{
-                            textDecoration: "none",
-                            color: "#fff",
-                            fontSize: "2rem",
-                            fontWeight: 500,
-                            letterSpacing: "-0.03em",
-                            lineHeight: 1.2,
-                            display: "inline-flex",
-                            alignItems: "center",
-                            transition: "color 0.2s",
-                          }}
-                        >
-                          {sub.label}
-                        </Link>
-                      ))}
+                      {activeItem.mainGroup.links.map((sub, i) =>
+                        sub.external ? (
+                          <a
+                            key={i}
+                            href={sub.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => setActiveDropdown(null)}
+                            style={{
+                              textDecoration: "none",
+                              color: "#fff",
+                              fontSize: "2rem",
+                              fontWeight: 500,
+                              letterSpacing: "-0.03em",
+                              lineHeight: 1.2,
+                              display: "inline-flex",
+                              alignItems: "center",
+                              transition: "color 0.2s",
+                            }}
+                          >
+                            {sub.label}
+                          </a>
+                        ) : (
+                          <Link
+                            key={i}
+                            href={sub.href}
+                            onClick={() => setActiveDropdown(null)}
+                            style={{
+                              textDecoration: "none",
+                              color: "#fff",
+                              fontSize: "2rem",
+                              fontWeight: 500,
+                              letterSpacing: "-0.03em",
+                              lineHeight: 1.2,
+                              display: "inline-flex",
+                              alignItems: "center",
+                              transition: "color 0.2s",
+                            }}
+                          >
+                            {sub.label}
+                          </Link>
+                        )
+                      )}
                     </div>
                   </div>
 
@@ -643,21 +664,39 @@ export function Navigation() {
                         </button>
                         {expanded && (
                           <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: "4px 6px 10px" }}>
-                            {[...item.mainGroup.links, ...item.subGroup.links].map((sub) => (
-                              <Link
-                                key={sub.label}
-                                href={sub.href}
-                                onClick={() => setMobileMenuOpen(false)}
-                                style={{
-                                  color: "rgba(255,255,255,0.78)",
-                                  textDecoration: "none",
-                                  fontSize: "0.98rem",
-                                  padding: "6px 0",
-                                }}
-                              >
-                                {sub.label}
-                              </Link>
-                            ))}
+                            {[...item.mainGroup.links, ...item.subGroup.links].map((sub) =>
+                              sub.external ? (
+                                <a
+                                  key={sub.label}
+                                  href={sub.href}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={() => setMobileMenuOpen(false)}
+                                  style={{
+                                    color: "rgba(255,255,255,0.78)",
+                                    textDecoration: "none",
+                                    fontSize: "0.98rem",
+                                    padding: "6px 0",
+                                  }}
+                                >
+                                  {sub.label}
+                                </a>
+                              ) : (
+                                <Link
+                                  key={sub.label}
+                                  href={sub.href}
+                                  onClick={() => setMobileMenuOpen(false)}
+                                  style={{
+                                    color: "rgba(255,255,255,0.78)",
+                                    textDecoration: "none",
+                                    fontSize: "0.98rem",
+                                    padding: "6px 0",
+                                  }}
+                                >
+                                  {sub.label}
+                                </Link>
+                              )
+                            )}
                           </div>
                         )}
                       </div>

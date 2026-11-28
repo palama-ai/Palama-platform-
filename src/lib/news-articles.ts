@@ -24,7 +24,7 @@ export const PRESS_SOURCES: NewsSource[] = [
   {
     outlet: "Al Akhawayn University (AUI)",
     date: "April 2026",
-    title: "Ventures Adventure 2026 — AUI Official Report",
+    title: "Ventures Adventure 2026 | AUI Official Report",
     url: "https://aui.ma/news/ventures-adventure-2026",
   },
   {
@@ -58,9 +58,9 @@ export const PRESS_SOURCES: NewsSource[] = [
     url: "https://2m.ma/fr/news/Universit%C3%A9-Al-Akhawayn-d-Ifrane-session-de-coaching-individuel-20260424",
   },
   {
-    outlet: "LinkedIn — Palama Co-worker",
+    outlet: "LinkedIn | Palama Co-worker",
     date: "May 21, 2026",
-    title: "Ventures Adventure 2026 — Palama Persona (NeuradeepAI) Official Recap",
+    title: "Ventures Adventure 2026 | Palama Persona (NeuradeepAI) Official Recap",
     url: "https://www.linkedin.com/posts/venturesadventure2026-palamapersona-palamapersona-ugcPost-7463324333973598208-ROMJ/",
   },
 ];
@@ -73,7 +73,7 @@ export const NEWS_ARTICLES: NewsArticle[] = [
     eventDate: "April 23–25, 2026 • Al Akhawayn University, Ifrane",
     title: "Palama Co-Worker (formerly Palama Persona) earns investment proposal at Ventures Adventure 2026",
     summary:
-      "During the 9th edition of Ventures Adventure at Al Akhawayn University in Ifrane, Palama Persona was recognized among promising student-led ventures receiving potential equity investment proposals — marking a foundational milestone toward today's Palama Co-Worker platform.",
+      "During the 9th edition of Ventures Adventure at Al Akhawayn University in Ifrane, Palama Persona was recognized among promising student-led ventures receiving potential equity investment proposals, marking a foundational milestone toward today's Palama Co-Worker platform.",
     image: "/news/aui-ventures-2026.jpg",
     imagePosition: "center center",
     gallery: [
@@ -97,11 +97,11 @@ export const NEWS_ARTICLES: NewsArticle[] = [
       { label: "Program Scale", value: "40 Startups • 12 Equity Proposals" },
     ],
     paragraphs: [
-      "Before evolving into Palama Co-Worker, the project originally launched under the name Palama Persona — an autonomous AI system initiated with NeuradeepAI to move software beyond passive chat boxes toward real interface comprehension and task execution.",
+      "Before evolving into Palama Co-Worker, the project originally launched under the name Palama Persona, an autonomous AI system initiated with NeuradeepAI to move software beyond passive chat boxes toward real interface comprehension and task execution.",
       "From April 23 to 25, 2026, Al Akhawayn University in Ifrane (AUI) hosted the 9th edition of its flagship entrepreneurship competition, Ventures Adventure, organized by AUI's Office of Employability and Entrepreneurship (EEO) as the closing highlight of its Entrepreneurship Month.",
       "Across three days of individual coaching, speed mentoring with nearly 50 to 70 mentors, and Angel Rounds featuring 40 student-led startups and over 60 entrepreneurs, the 2026 edition generated 157 ecosystem contributions including 12 equity investment proposals.",
-      "At the closing awards ceremony held Saturday, April 25, 2026 on campus — reported by HIBAPRESS (April 27, 2026), Aujourd'hui le Maroc (April 27, 2026), and allAfrica / Libération (April 28, 2026) — Palama Persona was explicitly recognized alongside top participating ventures with a potential equity investment proposal to support its growth and market execution.",
-      "Following the competition's investor feedback and product acceleration, Palama Persona matured into Palama Co-Worker: our unified desktop and cloud co-worker designed to operate files, terminal commands, web browsers, and multi-model workflows autonomously.",
+      "At the closing awards ceremony held Saturday, April 25, 2026 on campus (reported by HIBAPRESS on April 27, 2026, Aujourd'hui le Maroc on April 27, 2026, and allAfrica / Libération on April 28, 2026), Palama Persona was explicitly recognized alongside top participating ventures with a potential equity investment proposal to support its growth and market execution.",
+      "Following the competition's investor feedback and product acceleration, Palama Persona matured into Palama Co-Worker: our unified desktop co-worker designed to operate files, terminal commands, web browsers, and multi-model workflows autonomously.",
     ],
     sources: PRESS_SOURCES,
   },
@@ -134,7 +134,7 @@ export const NEWS_ARTICLES: NewsArticle[] = [
     paragraphs: [
       "On May 21, 2026, following the Ventures Adventure 2026 showcase at Al Akhawayn University, the team behind Palama shared the vision powering the transition from Palama Persona to Palama Co-Worker: 'What if tomorrow your computer could work on your behalf?'",
       "As presented in the showcase materials developed with NeuradeepAI, Palama Persona was architected around three pillars beyond standard chatbots: multi-step agentic planning, real-time visual contextual understanding of user interfaces, and native desktop control across files and applications.",
-      "By combining sandboxed local execution on Windows with server-verified cloud quotas and intelligent multi-model routing, Palama Persona laid the exact architectural foundation that now powers Palama Co-Worker v1.2.2.",
+      "By combining sandboxed local execution on Windows with server-verified usage quotas and intelligent multi-model routing, Palama Persona laid the exact architectural foundation that now powers Palama Co-Worker v1.2.2.",
     ],
     sources: [PRESS_SOURCES[6], PRESS_SOURCES[0], PRESS_SOURCES[1]],
   },
@@ -167,7 +167,7 @@ export const NEWS_ARTICLES: NewsArticle[] = [
     paragraphs: [
       "Ahead of the Saturday awards ceremony, Moroccan media outlets including 2M.ma (April 24, 2026) and Dpress.ma (April 25, 2026) highlighted the individual coaching sessions hosted on the Al Akhawayn University campus in Ifrane.",
       "Featuring insights from Hanene Duprat (Director of Employability and Entrepreneurship at AUI), Mahmoud Tatari (Lead Coach of Entrepreneurship), Redallah Idrissi Kaitouni (CRI Fès-Meknès), and Dr. Hind Salih (ABCURR Entrepreneurial Institute, Dubai), the program guided founders through structuring business models, stress-testing real market demand, and pitching directly to business angels.",
-      "Preparatory workshops covered investor pricing and valuation, legal foundations for founders, rapid prototyping with AI, and pitch storytelling — preparing teams like Palama Persona to transition rapidly from prototype to execution.",
+      "Preparatory workshops covered investor pricing and valuation, legal foundations for founders, rapid prototyping with AI, and pitch storytelling, preparing teams like Palama Persona to transition rapidly from prototype to execution.",
     ],
     sources: [PRESS_SOURCES[4], PRESS_SOURCES[5], PRESS_SOURCES[3], PRESS_SOURCES[2]],
   },

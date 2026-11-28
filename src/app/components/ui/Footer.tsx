@@ -2,12 +2,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const footerColumns = [
+const footerColumns: {
+  title: string;
+  links: { label: string; href: string; external?: boolean }[];
+}[] = [
   {
     title: "Products",
     links: [
       { label: "Palama Co-Worker", href: "/download" },
-      { label: "Palama Cloud", href: "/dashboard" },
+      { label: "Products Overview", href: "/products" },
     ]
   },
   {
@@ -79,14 +82,27 @@ export default function Footer() {
               <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 12 }}>
                 {col.links.map((link) => (
                   <li key={link.label}>
-                    <Link
-                      href={link.href}
-                      style={{ color: "rgba(255,255,255,0.62)", fontSize: "0.9rem", textDecoration: "none", transition: "color 0.2s", display: "inline-block", padding: "2px 0" }}
-                      onMouseEnter={(e) => (e.currentTarget.style.color = "#fff")}
-                      onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(255,255,255,0.62)")}
-                    >
-                      {link.label}
-                    </Link>
+                    {link.external ? (
+                      <a
+                        href={link.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ color: "rgba(255,255,255,0.62)", fontSize: "0.9rem", textDecoration: "none", transition: "color 0.2s", display: "inline-block", padding: "2px 0" }}
+                        onMouseEnter={(e) => (e.currentTarget.style.color = "#fff")}
+                        onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(255,255,255,0.62)")}
+                      >
+                        {link.label}
+                      </a>
+                    ) : (
+                      <Link
+                        href={link.href}
+                        style={{ color: "rgba(255,255,255,0.62)", fontSize: "0.9rem", textDecoration: "none", transition: "color 0.2s", display: "inline-block", padding: "2px 0" }}
+                        onMouseEnter={(e) => (e.currentTarget.style.color = "#fff")}
+                        onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(255,255,255,0.62)")}
+                      >
+                        {link.label}
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>

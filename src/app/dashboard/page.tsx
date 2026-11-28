@@ -530,7 +530,7 @@ export default function DashboardPage() {
             >
               {isRejected
                 ? "Your application is currently closed for this cohort. Thank you for your interest in Palama Co-Worker."
-                : "We admit seats in deliberate waves to preserve execution speed and reliability. Keep Palama Desktop installed — your computer will notify you the moment access unlocks."}
+                : "We admit seats in deliberate waves to preserve execution speed and reliability. Keep Palama Desktop installed, and your computer will notify you the moment access unlocks."}
             </p>
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
@@ -633,7 +633,7 @@ export default function DashboardPage() {
 
             <div style={{ display: "flex", flexDirection: "column" }}>
               {[
-                { label: "Account", value: user?.email || "—" },
+                { label: "Account", value: user?.email || "-" },
                 ...(profile?.full_name ? [{ label: "Name", value: profile.full_name }] : []),
                 ...(profile?.role
                   ? [

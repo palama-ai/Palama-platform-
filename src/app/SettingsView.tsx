@@ -452,7 +452,7 @@ function BillingPage() {
   return (<div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
     <SectionCard title="Current Plan">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "rgba(46,123,255,0.06)", border: "1px solid rgba(46,123,255,0.15)", borderRadius: 10, padding: "16px 20px" }}>
-        <div><div style={{ fontSize: "1rem", fontWeight: 600, color: "var(--text-primary)" }}>Free Plan</div><div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>3 hours / month cloud compute</div></div>
+        <div><div style={{ fontSize: "1rem", fontWeight: 600, color: "var(--text-primary)" }}>Free Plan</div><div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>Monthly desktop token allowance</div></div>
         <button style={{ padding: "8px 20px", borderRadius: 8, border: "none", background: "var(--signal)", color: "#fff", fontSize: "0.8rem", fontWeight: 600, cursor: "pointer" }}>Upgrade</button>
       </div>
     </SectionCard>
@@ -483,9 +483,9 @@ function PublicChatsPage() {
 
 function GuidePage() {
   const guides = [
-    { title: "Getting Started", desc: "Learn the basics of Palama Cloud", icon: <Zap size={16} /> },
+    { title: "Getting Started", desc: "Learn the basics of Palama Co-Worker", icon: <Zap size={16} /> },
     { title: "Using Agents", desc: "How to give tasks to your AI agent", icon: <Brain size={16} /> },
-    { title: "Cloud Computers", desc: "Set up and manage environments", icon: <Database size={16} /> },
+    { title: "Desktop Workspaces", desc: "Set up and manage local environments", icon: <Database size={16} /> },
     { title: "Connectors & APIs", desc: "Integrate external services", icon: <Plug size={16} /> },
     { title: "Schedules", desc: "Automate recurring tasks", icon: <BarChart3 size={16} /> },
   ];
@@ -551,9 +551,9 @@ function FeedbackPage() {
 
 function AboutPage() {
   return (<div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-    <SectionCard title="Palama Cloud">
+    <SectionCard title="Palama Co-Worker">
       <div style={{ textAlign: "center", padding: "16px 0" }}>
-        <div style={{ fontSize: "1.4rem", fontWeight: 700, color: "var(--text-primary)", marginBottom: 4 }}>Palama Cloud</div>
+        <div style={{ fontSize: "1.4rem", fontWeight: 700, color: "var(--text-primary)", marginBottom: 4 }}>Palama Co-Worker</div>
         <div style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>Version 2.2.0</div>
         <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>by NeuraDeep AI</div>
       </div>

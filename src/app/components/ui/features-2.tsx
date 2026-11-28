@@ -17,7 +17,7 @@ export function Features({ featuresSubtitle = "Capabilities" }: FeaturesProps) {
                         Built to cover your needs
                     </h2>
                     <p style={{ marginTop: 16, fontSize: '0.875rem', color: '#a3a3a3', lineHeight: 1.6 }}>
-                        Palama brings together intelligence, execution, and control into a single unified agent — without the complexity.
+                        Palama brings together intelligence, execution, and control into a single unified agent, without the complexity.
                     </p>
                 </div>
 
@@ -30,12 +30,12 @@ export function Features({ featuresSubtitle = "Capabilities" }: FeaturesProps) {
                     <Card
                         number="02"
                         title="Multi-Model Intelligence"
-                        description="Not locked to one model. Palama dynamically routes each sub-task to the most capable model — from frontier reasoning to fast local inference."
+                        description="Not locked to one model. Palama dynamically routes each sub-task to the most capable model, from frontier reasoning to fast local inference."
                     />
                     <Card
                         number="03"
                         title="Safe by Design"
-                        description="Every action is sandboxed, logged, and reversible. You configure what Palama can touch — and audit exactly what it did."
+                        description="Every action is sandboxed, logged, and reversible. You configure what Palama can touch, and audit exactly what it did."
                     />
                 </div>
             </div>

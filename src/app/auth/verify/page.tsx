@@ -79,7 +79,7 @@ function VerifyPageContent() {
           return;
         }
         if (manual) {
-          setNotice("Awaiting link confirmation — check your inbox or spam folder, or sign in if you verified from another browser.");
+          setNotice("Awaiting link confirmation. Check your inbox or spam folder, or sign in if you verified from another browser.");
         }
       } catch {
         if (manual) {
@@ -363,7 +363,7 @@ function VerifyPageContent() {
           <div>
             <div className="pv-eyebrow">
               <span className="pv-pulse-dot" />
-              <span>{verified ? "Identity Confirmed" : "Step 01 — Confirmation"}</span>
+              <span>{verified ? "Identity Confirmed" : "Step 01 · Confirmation"}</span>
             </div>
             <h1 className="pv-title">{verified ? "Email confirmed." : "Confirm your email."}</h1>
             <p className="pv-sub">
@@ -408,7 +408,7 @@ function VerifyPageContent() {
                 <span>Redirecting...</span>
               ) : (
                 <>
-                  <span>I clicked the link — Continue</span>
+                  <span>I clicked the link, Continue</span>
                   <ArrowRight size={15} />
                 </>
               )}

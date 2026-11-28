@@ -20,8 +20,8 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Palama — AI That Acts",
-  description: "Palama is a new kind of AI that doesn't just think—it controls a real computer.",
+  title: "Palama | AI That Acts",
+  description: "Palama is a new kind of AI that doesn't just think, it controls a real computer.",
 };
 
 export default function RootLayout({

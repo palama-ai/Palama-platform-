@@ -156,7 +156,7 @@ export default function DesktopAuthPage() {
                 ? "Sign in or create an account to connect Palama Desktop."
                 : isApproved
                 ? "Authorize Palama Desktop to use your account."
-                : "Your profile is saved — return to Palama Desktop to view your waitlist status."}
+                : "Your profile is saved. Return to Palama Desktop to view your waitlist status."}
             </p>
           </div>
 
@@ -190,7 +190,7 @@ export default function DesktopAuthPage() {
               {isApproved && coworkerKey && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8, padding: 14, border: "1px solid rgba(255,255,255,0.12)", borderRadius: 10 }}>
                   <p className="auth-note" style={{ margin: 0, textAlign: "left" }}>
-                    Your Co-Worker API key (save it — shown once):
+                    Your Co-Worker API key (save it, shown once):
                   </p>
                   <code style={{ fontFamily: "monospace", fontSize: "0.78rem", color: "#fff", wordBreak: "break-all", userSelect: "all" }}>
                     {coworkerKey}
