@@ -16,7 +16,7 @@ const products = [
     name: "Workspace & Account",
     href: "/dashboard",
     external: false,
-    desc: "Verify your account, link desktop devices, manage keys, and configure your early access profile.",
+    desc: "Verify your account, link desktop devices, track weekly usage, and configure your early access profile.",
     tag: "Account Console",
     cta: "Open Dashboard",
   },

@@ -40,6 +40,7 @@ export async function GET() {
 
     // Real 24-hour UTC distribution from actual usage rows
     const hourBuckets = new Array<number>(24).fill(0)
+    const hourRequests = new Array<number>(24).fill(0)
     const weekStartMs = new Date(week_start).getTime()
     const dayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
     const dailyBuckets = new Array<number>(7).fill(0)
@@ -51,7 +52,9 @@ export async function GET() {
       if (row.created_at) {
         const dt = new Date(row.created_at)
         if (!Number.isNaN(dt.getTime())) {
-          hourBuckets[dt.getUTCHours()] += tokens
+          const hr = dt.getUTCHours()
+          hourBuckets[hr] += tokens
+          hourRequests[hr] += 1
           const dayIdx = Math.floor((dt.getTime() - weekStartMs) / (24 * 3600 * 1000))
           if (dayIdx >= 0 && dayIdx < 7) {
             dailyBuckets[dayIdx] += tokens
@@ -66,13 +69,14 @@ export async function GET() {
       modelMap.set(modelName, cur)
     }
 
-    const totalLoggedTokens = usageRows.reduce((acc, r) => acc + Math.max(0, Number(r.total_tokens) || 0), 0)
-    const denom = totalLoggedTokens > 0 ? totalLoggedTokens : 1
+    const totalCalls = usageRows.length
+    const callDenom = totalCalls > 0 ? totalCalls : 1
 
     const hourlyDistribution = hourBuckets.map((tokens, hourIdx) => ({
       hour: `${String(hourIdx).padStart(2, '0')}:00`,
       tokens,
-      pct: totalLoggedTokens > 0 ? Number(((tokens / denom) * 100).toFixed(1)) : 0,
+      calls: hourRequests[hourIdx],
+      pct: totalCalls > 0 ? Number(((hourRequests[hourIdx] / callDenom) * 100).toFixed(1)) : 0,
     }))
 
     const dailyDistribution = dayLabels.map((day, idx) => ({
@@ -86,9 +90,9 @@ export async function GET() {
         name,
         tokens: info.tokens,
         calls: info.calls,
-        pct: totalLoggedTokens > 0 ? Math.round((info.tokens / denom) * 100) : 0,
+        pct: totalCalls > 0 ? Math.round((info.calls / callDenom) * 100) : 0,
       }))
-      .sort((a, b) => b.tokens - a.tokens)
+      .sort((a, b) => b.calls - a.calls)
       .slice(0, 6)
 
     return NextResponse.json({

@@ -374,7 +374,7 @@ export function Navigation() {
                         }}
                       >
                         <Laptop size={15} style={{ color: "#9ca3af" }} />
-                        <span>Devices &amp; Keys</span>
+                        <span>Devices</span>
                       </Link>
                       <div style={{ height: 1, background: "rgba(255,255,255,0.08)", margin: "4px 6px" }} />
                       <button

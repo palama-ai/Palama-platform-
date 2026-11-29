@@ -90,7 +90,7 @@ export default async function AdminPage() {
             <nav style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
               {[
                 { href: "/dashboard", label: "Overview", active: false },
-                { href: "/dashboard/devices", label: "Devices & Keys", active: false },
+                { href: "/dashboard/devices", label: "Devices", active: false },
                 { href: "/admin", label: "Admin", active: true },
               ].map((tab) => (
                 <Link

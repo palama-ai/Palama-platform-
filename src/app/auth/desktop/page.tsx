@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ArrowUpRight, Check, Copy, Laptop, Loader2, LogOut } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, Laptop, Loader2, LogOut } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { AuthSplitShell, GoogleMark } from "../_components/AuthSplitShell";
 
@@ -16,30 +16,12 @@ export default function DesktopAuthPage() {
   const [status, setStatus] = useState<"checking" | "ready" | "sent" | "login">("checking");
   const [email, setEmail] = useState<string | null>(null);
   const [isApproved, setIsApproved] = useState<boolean>(false);
-  const [coworkerKey, setCoworkerKey] = useState<string | null>(null);
-  const [copiedKey, setCopiedKey] = useState(false);
   const [desktopState, setDesktopState] = useState<string | null>(null);
   const [oauthBusy, setOauthBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const router = useRouter();
   const supabase = createClient();
-
-  const ensureCoworkerKey = async () => {
-    try {
-      const list = await fetch("/api/keys", { cache: "no-store" })
-        .then((r) => r.json())
-        .catch(() => ({}));
-      if (Array.isArray(list.keys) && list.keys.some((k: { revoked?: boolean }) => !k.revoked)) return;
-      const res = await fetch("/api/keys", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "Co-Worker" }),
-      });
-      const j = await res.json().catch(() => ({}));
-      if (res.ok && j.key) setCoworkerKey(j.key);
-    } catch {}
-  };
 
   useEffect(() => {
     let cancelled = false;
@@ -80,9 +62,6 @@ export default function DesktopAuthPage() {
           setIsApproved(approvedNow);
           setEmail(st.email || data.session.user.email || null);
           setStatus("ready");
-          if (approvedNow) {
-            ensureCoworkerKey();
-          }
           return;
         }
       } catch {}
@@ -120,7 +99,6 @@ export default function DesktopAuthPage() {
     setError(null);
     await supabase.auth.signOut();
     setEmail(null);
-    setCoworkerKey(null);
     setStatus("login");
   };
 
@@ -287,58 +265,6 @@ export default function DesktopAuthPage() {
             <span>{isApproved ? "Authorize & Open Palama" : "Return to Palama Desktop"}</span>
             <ArrowUpRight size={15} />
           </button>
-
-          {isApproved && coworkerKey && (
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 10,
-                padding: "14px 16px",
-                border: "1px solid rgba(255,255,255,0.12)",
-                borderRadius: 12,
-                background: "rgba(12,12,15,0.7)",
-              }}
-            >
-              <div style={{ fontSize: "0.82rem", color: "#a1a1aa" }}>
-                Co-Worker API key (shown once):
-              </div>
-              <code
-                style={{
-                  fontFamily: "monospace",
-                  fontSize: "0.78rem",
-                  color: "#ffffff",
-                  wordBreak: "break-all",
-                  userSelect: "all",
-                }}
-              >
-                {coworkerKey}
-              </code>
-              <button
-                type="button"
-                className="pa-ghost"
-                style={{
-                  height: 36,
-                  width: "fit-content",
-                  padding: "0 14px",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  fontSize: "0.82rem",
-                }}
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(coworkerKey);
-                    setCopiedKey(true);
-                    setTimeout(() => setCopiedKey(false), 2000);
-                  } catch {}
-                }}
-              >
-                {copiedKey ? <Check size={13} /> : <Copy size={13} />}
-                <span>{copiedKey ? "Copied" : "Copy key"}</span>
-              </button>
-            </div>
-          )}
 
           <button
             type="button"

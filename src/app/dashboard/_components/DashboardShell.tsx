@@ -9,6 +9,7 @@ import {
   Download,
   Laptop,
   LogOut,
+  Search,
   Settings,
   ShieldCheck,
   X,
@@ -58,6 +59,12 @@ export function DashboardShell({
     setNameMsg(null);
     setPassMsg(null);
     setShowSettings(true);
+  };
+
+  const openCommandMenu = () => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("palama:open-search"));
+    }
   };
 
   const handleSaveName = async (e: React.FormEvent) => {
@@ -144,27 +151,38 @@ export function DashboardShell({
         .pc-root {
           min-height: 100vh;
           width: 100%;
+          position: relative;
           background:
-            radial-gradient(ellipse 75% 38% at 50% -8%, rgba(255, 255, 255, 0.055) 0%, rgba(0, 0, 0, 0) 70%),
-            #000000;
+            radial-gradient(ellipse 70% 35% at 50% 0%, rgba(255, 255, 255, 0.06) 0%, rgba(5, 5, 7, 0) 70%),
+            #050507;
           color: #ededed;
           display: flex;
           flex-direction: column;
           font-family: var(--font-geist-sans), 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
         }
+        .pc-dot-grid {
+          position: fixed;
+          inset: 0;
+          pointer-events: none;
+          z-index: 0;
+          background-image: radial-gradient(rgba(255, 255, 255, 0.075) 1px, transparent 1px);
+          background-size: 24px 24px;
+          mask-image: radial-gradient(ellipse 85% 65% at 50% 15%, rgba(0, 0, 0, 1) 15%, rgba(0, 0, 0, 0) 100%);
+          -webkit-mask-image: radial-gradient(ellipse 85% 65% at 50% 15%, rgba(0, 0, 0, 1) 15%, rgba(0, 0, 0, 0) 100%);
+        }
         .pc-header {
           position: sticky;
           top: 0;
           z-index: 40;
-          height: 64px;
+          height: 60px;
           width: 100%;
-          background: rgba(0, 0, 0, 0.78);
+          background: rgba(5, 5, 7, 0.8);
           backdrop-filter: blur(18px);
           -webkit-backdrop-filter: blur(18px);
           border-bottom: 1px solid rgba(255, 255, 255, 0.08);
         }
         .pc-header-inner {
-          max-width: 1200px;
+          max-width: 1240px;
           height: 100%;
           margin: 0 auto;
           padding: 0 28px;
@@ -176,7 +194,7 @@ export function DashboardShell({
         .pc-header-left {
           display: flex;
           align-items: center;
-          gap: 18px;
+          gap: 16px;
           min-width: 0;
         }
         .pc-brand {
@@ -186,13 +204,13 @@ export function DashboardShell({
           color: #ffffff;
           text-decoration: none;
           font-weight: 600;
-          font-size: 0.94rem;
+          font-size: 0.92rem;
           letter-spacing: 0.04em;
           flex-shrink: 0;
         }
         .pc-divider {
           width: 1px;
-          height: 18px;
+          height: 16px;
           background: rgba(255, 255, 255, 0.12);
           flex-shrink: 0;
         }
@@ -205,20 +223,20 @@ export function DashboardShell({
           display: inline-flex;
           align-items: center;
           gap: 6px;
-          height: 34px;
+          height: 32px;
           padding: 0 13px;
           border-radius: 9999px;
-          font-size: 0.84rem;
+          font-size: 0.83rem;
           font-weight: 500;
           color: #8b8b93;
           text-decoration: none;
           border: 1px solid transparent;
-          transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+          transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
           white-space: nowrap;
         }
         .pc-tab:hover {
           color: #ffffff;
-          background: rgba(255, 255, 255, 0.045);
+          background: rgba(255, 255, 255, 0.05);
         }
         .pc-tab.active {
           color: #09090b;
@@ -228,8 +246,36 @@ export function DashboardShell({
         .pc-header-right {
           display: flex;
           align-items: center;
-          gap: 10px;
+          gap: 8px;
           flex-shrink: 0;
+        }
+        .pc-cmd-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          height: 34px;
+          padding: 0 11px;
+          border-radius: 9px;
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          background: #0b0b0e;
+          color: #8b8b93;
+          font-size: 0.78rem;
+          font-family: inherit;
+          cursor: pointer;
+          transition: border-color 0.15s ease, color 0.15s ease;
+        }
+        .pc-cmd-btn:hover {
+          border-color: rgba(255, 255, 255, 0.24);
+          color: #ffffff;
+        }
+        .pc-kbd {
+          font-family: var(--font-geist-mono), monospace;
+          font-size: 0.68rem;
+          padding: 1px 5px;
+          border-radius: 5px;
+          background: rgba(255, 255, 255, 0.07);
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          color: #a1a1aa;
         }
         .pc-pair-btn {
           display: inline-flex;
@@ -244,7 +290,7 @@ export function DashboardShell({
           font-size: 0.8rem;
           font-weight: 500;
           text-decoration: none;
-          transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+          transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
         }
         .pc-pair-btn:hover {
           border-color: rgba(255, 255, 255, 0.34);
@@ -254,22 +300,22 @@ export function DashboardShell({
         .pc-account-btn {
           display: inline-flex;
           align-items: center;
-          gap: 9px;
-          height: 36px;
-          padding: 0 12px 0 6px;
+          gap: 8px;
+          height: 34px;
+          padding: 0 12px 0 5px;
           border-radius: 9999px;
           border: 1px solid rgba(255, 255, 255, 0.12);
-          background: rgba(255, 255, 255, 0.03);
+          background: #0b0b0e;
           color: #ffffff;
-          font-size: 0.82rem;
+          font-size: 0.81rem;
           font-weight: 500;
           font-family: inherit;
           cursor: pointer;
-          transition: border-color 0.16s ease, background 0.16s ease;
+          transition: border-color 0.15s ease, background 0.15s ease;
         }
         .pc-account-btn:hover {
           border-color: rgba(255, 255, 255, 0.28);
-          background: rgba(255, 255, 255, 0.06);
+          background: #121216;
         }
         .pc-avatar {
           width: 24px;
@@ -281,37 +327,44 @@ export function DashboardShell({
           align-items: center;
           justify-content: center;
           font-weight: 700;
-          font-size: 0.74rem;
+          font-size: 0.72rem;
         }
         .pc-mobile-subnav {
           display: none;
+          position: relative;
+          z-index: 10;
           border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-          background: rgba(0, 0, 0, 0.88);
+          background: rgba(5, 5, 7, 0.92);
           padding: 8px 18px;
           gap: 6px;
           overflow-x: auto;
         }
         .pc-main {
           flex: 1;
+          position: relative;
+          z-index: 2;
           width: 100%;
-          max-width: 1200px;
+          max-width: 1240px;
           margin: 0 auto;
-          padding: 38px 28px 80px;
+          padding: 32px 28px 80px;
           display: flex;
           flex-direction: column;
-          gap: 24px;
+          gap: 20px;
         }
 
-        /* Shared Architectural Utility Classes */
+        /* Stepped Neo-Industrial Dark Surfaces */
         .pd-page-head {
           display: flex;
           align-items: flex-end;
           justify-content: space-between;
           flex-wrap: wrap;
           gap: 16px;
-          padding-bottom: 8px;
+          padding-bottom: 4px;
         }
         .pd-eyebrow {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
           font-size: 0.7rem;
           font-weight: 600;
           letter-spacing: 0.14em;
@@ -319,16 +372,24 @@ export function DashboardShell({
           color: #71717a;
           margin-bottom: 8px;
         }
+        .pd-live-dot {
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: #22c55e;
+          box-shadow: 0 0 8px rgba(34, 197, 94, 0.65);
+          display: inline-block;
+        }
         .pd-h1 {
-          font-size: clamp(1.75rem, 3vw, 2.25rem);
+          font-size: clamp(1.7rem, 2.8vw, 2.15rem);
           font-weight: 600;
           letter-spacing: -0.04em;
           color: #ffffff;
-          margin: 0 0 6px;
+          margin: 0 0 5px;
           line-height: 1.08;
         }
         .pd-sub {
-          font-size: 0.9rem;
+          font-size: 0.88rem;
           color: #8b8b93;
           margin: 0;
         }
@@ -338,17 +399,21 @@ export function DashboardShell({
           gap: 14px;
         }
         .pd-stat-card {
-          background: rgba(255, 255, 255, 0.02);
-          border: 1px solid rgba(255, 255, 255, 0.09);
+          background: #0a0a0d;
+          border: 1px solid rgba(255, 255, 255, 0.085);
           border-radius: 16px;
-          padding: 20px 22px;
+          padding: 18px 20px;
           display: flex;
           flex-direction: column;
           gap: 8px;
+          transition: border-color 0.16s ease, background 0.16s ease;
+        }
+        .pd-stat-card:hover {
+          border-color: rgba(255, 255, 255, 0.18);
         }
         .pd-stat-card.accent {
-          border-color: rgba(255, 255, 255, 0.22);
-          background: linear-gradient(180deg, rgba(255,255,255,0.045) 0%, rgba(255,255,255,0.015) 100%);
+          border-color: rgba(255, 255, 255, 0.2);
+          background: linear-gradient(180deg, #111116 0%, #0a0a0d 100%);
         }
         .pd-stat-top {
           display: flex;
@@ -359,24 +424,29 @@ export function DashboardShell({
           color: #8b8b93;
         }
         .pd-stat-val {
-          font-size: 1.85rem;
+          font-size: 1.8rem;
           font-weight: 600;
           letter-spacing: -0.04em;
           color: #ffffff;
           line-height: 1.08;
+          font-variant-numeric: tabular-nums;
         }
         .pd-stat-meta {
-          font-size: 0.78rem;
+          font-size: 0.76rem;
           color: #71717a;
         }
         .pd-panel {
-          background: rgba(255, 255, 255, 0.02);
-          border: 1px solid rgba(255, 255, 255, 0.09);
+          background: #0a0a0d;
+          border: 1px solid rgba(255, 255, 255, 0.085);
           border-radius: 18px;
-          padding: 24px 26px;
+          padding: 22px 24px;
           display: flex;
           flex-direction: column;
-          gap: 18px;
+          gap: 16px;
+          transition: border-color 0.18s ease;
+        }
+        .pd-panel:hover {
+          border-color: rgba(255, 255, 255, 0.15);
         }
         .pd-panel-head {
           display: flex;
@@ -386,14 +456,14 @@ export function DashboardShell({
           gap: 12px;
         }
         .pd-panel-title {
-          font-size: 1.02rem;
+          font-size: 0.98rem;
           font-weight: 600;
           letter-spacing: -0.02em;
           color: #ffffff;
           margin: 0;
         }
         .pd-panel-desc {
-          font-size: 0.82rem;
+          font-size: 0.8rem;
           color: #71717a;
           margin: 3px 0 0;
         }
@@ -402,18 +472,18 @@ export function DashboardShell({
           align-items: center;
           justify-content: center;
           gap: 8px;
-          height: 38px;
-          padding: 0 18px;
+          height: 36px;
+          padding: 0 16px;
           border-radius: 9999px;
           border: none;
           background: #ffffff;
           color: #09090b;
-          font-size: 0.84rem;
+          font-size: 0.82rem;
           font-weight: 600;
           font-family: inherit;
           cursor: pointer;
           text-decoration: none;
-          transition: background 0.16s ease, transform 0.16s ease;
+          transition: background 0.15s ease, transform 0.15s ease;
         }
         .pd-btn-primary:hover:not(:disabled) {
           background: #e4e4e7;
@@ -428,36 +498,36 @@ export function DashboardShell({
           align-items: center;
           justify-content: center;
           gap: 7px;
-          height: 38px;
-          padding: 0 16px;
+          height: 36px;
+          padding: 0 14px;
           border-radius: 9999px;
           border: 1px solid rgba(255, 255, 255, 0.14);
-          background: rgba(255, 255, 255, 0.02);
+          background: rgba(255, 255, 255, 0.025);
           color: #e4e4e7;
-          font-size: 0.82rem;
+          font-size: 0.81rem;
           font-weight: 500;
           font-family: inherit;
           cursor: pointer;
           text-decoration: none;
-          transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+          transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
         }
         .pd-btn-ghost:hover:not(:disabled) {
           border-color: rgba(255, 255, 255, 0.32);
           color: #ffffff;
-          background: rgba(255, 255, 255, 0.05);
+          background: rgba(255, 255, 255, 0.06);
         }
         .pd-btn-danger {
           display: inline-flex;
           align-items: center;
           justify-content: center;
           gap: 6px;
-          height: 34px;
-          padding: 0 13px;
+          height: 32px;
+          padding: 0 12px;
           border-radius: 9999px;
           border: 1px solid rgba(248, 113, 113, 0.28);
           background: rgba(248, 113, 113, 0.08);
           color: #fca5a5;
-          font-size: 0.78rem;
+          font-size: 0.77rem;
           font-weight: 500;
           font-family: inherit;
           cursor: pointer;
@@ -469,16 +539,17 @@ export function DashboardShell({
           overflow-x: auto;
           border: 1px solid rgba(255, 255, 255, 0.07);
           border-radius: 12px;
+          background: #070709;
         }
         .pd-table {
           width: 100%;
           border-collapse: collapse;
           text-align: left;
-          font-size: 0.84rem;
+          font-size: 0.83rem;
         }
         .pd-table th {
           padding: 11px 16px;
-          font-size: 0.72rem;
+          font-size: 0.71rem;
           font-weight: 600;
           text-transform: uppercase;
           letter-spacing: 0.06em;
@@ -489,7 +560,7 @@ export function DashboardShell({
         .pd-table td {
           padding: 13px 16px;
           color: #e4e4e7;
-          border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+          border-bottom: 1px solid rgba(255, 255, 255, 0.045);
           vertical-align: middle;
         }
         .pd-table tr:last-child td {
@@ -501,15 +572,15 @@ export function DashboardShell({
           gap: 6px;
           padding: 3px 10px;
           border-radius: 9999px;
-          font-size: 0.74rem;
+          font-size: 0.73rem;
           font-weight: 500;
           border: 1px solid rgba(255, 255, 255, 0.14);
           background: rgba(255, 255, 255, 0.04);
           color: #e4e4e7;
         }
         .pd-pill.active {
-          border-color: rgba(255, 255, 255, 0.3);
-          background: rgba(255, 255, 255, 0.1);
+          border-color: rgba(255, 255, 255, 0.28);
+          background: rgba(255, 255, 255, 0.09);
           color: #ffffff;
         }
         .pd-pill.danger {
@@ -520,7 +591,7 @@ export function DashboardShell({
         .pd-modal-bg {
           position: fixed;
           inset: 0;
-          background: rgba(0, 0, 0, 0.74);
+          background: rgba(0, 0, 0, 0.76);
           backdrop-filter: blur(8px);
           -webkit-backdrop-filter: blur(8px);
           z-index: 9999;
@@ -534,26 +605,26 @@ export function DashboardShell({
           max-width: 540px;
           max-height: 90vh;
           overflow-y: auto;
-          background: #0a0a0c;
-          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: #0d0d11;
+          border: 1px solid rgba(255, 255, 255, 0.15);
           border-radius: 20px;
           padding: 28px;
           color: #ededed;
         }
         .pd-input {
           width: 100%;
-          height: 42px;
-          background: rgba(255, 255, 255, 0.04);
+          height: 40px;
+          background: #060608;
           border: 1px solid rgba(255, 255, 255, 0.12);
           border-radius: 10px;
-          padding: 0 14px;
+          padding: 0 13px;
           color: #ffffff;
-          font-size: 0.88rem;
+          font-size: 0.86rem;
           font-family: inherit;
           outline: none;
         }
         .pd-input:focus {
-          border-color: rgba(255, 255, 255, 0.4);
+          border-color: rgba(255, 255, 255, 0.42);
         }
         .pd-input:disabled {
           opacity: 0.6;
@@ -566,14 +637,15 @@ export function DashboardShell({
           }
           .pc-tabs,
           .pc-divider,
-          .pc-pair-btn {
+          .pc-pair-btn,
+          .pc-cmd-btn {
             display: none;
           }
           .pc-mobile-subnav {
             display: flex;
           }
           .pc-main {
-            padding: 24px 18px 64px;
+            padding: 22px 18px 64px;
           }
           .pd-stats-grid {
             grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -588,6 +660,8 @@ export function DashboardShell({
           }
         }
       `}</style>
+
+      <div className="pc-dot-grid" aria-hidden="true" />
 
       {/* Unified Top Console Bar */}
       <header className="pc-header">
@@ -605,7 +679,7 @@ export function DashboardShell({
                 Overview
               </Link>
               <Link href="/dashboard/devices" className={`pc-tab ${active === "devices" ? "active" : ""}`}>
-                Devices &amp; Keys
+                Devices
               </Link>
               {isAdmin && (
                 <Link href="/admin" className="pc-tab">
@@ -617,6 +691,12 @@ export function DashboardShell({
           </div>
 
           <div className="pc-header-right">
+            <button type="button" className="pc-cmd-btn" onClick={openCommandMenu} title="Open quick search">
+              <Search size={13} />
+              <span>Jump to</span>
+              <span className="pc-kbd">Ctrl K</span>
+            </button>
+
             <Link href="/auth/desktop" className="pc-pair-btn">
               <Laptop size={13} />
               <span>Pair Desktop</span>
@@ -639,7 +719,7 @@ export function DashboardShell({
           Overview
         </Link>
         <Link href="/dashboard/devices" className={`pc-tab ${active === "devices" ? "active" : ""}`}>
-          Devices &amp; Keys
+          Devices
         </Link>
         {isAdmin && (
           <Link href="/admin" className="pc-tab">

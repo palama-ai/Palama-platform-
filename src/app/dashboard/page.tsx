@@ -4,9 +4,11 @@ import { useEffect, useState, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
+  Activity,
   ArrowUpRight,
+  CheckCircle2,
   Download,
-  KeyRound,
+  Gauge,
   Laptop,
   LogOut,
   Monitor,
@@ -17,10 +19,19 @@ import {
 import { createClient } from "@/utils/supabase/client";
 import { DashboardShell } from "./_components/DashboardShell";
 
+interface UsageLimitPayload {
+  used_percent: number | null;
+  remaining_percent: number | null;
+  is_exceeded: boolean;
+  unknown?: boolean;
+  resets_at: string;
+}
+
 interface AnalyticsPayload {
+  limit: UsageLimitPayload;
   totalCalls: number;
   dailyDistribution: Array<{ day: string; calls: number }>;
-  modelBreakdown: Array<{ name: string; calls: number; pct: number }>;
+  hourlyDistribution: Array<{ hour: string; calls: number }>;
 }
 
 interface DeviceItem {
@@ -33,26 +44,35 @@ interface DeviceItem {
   isCurrent?: boolean;
 }
 
-interface ApiKeyItem {
-  id: string;
-  name: string;
-  prefix: string;
-  last_used_at: string | null;
-  revoked: boolean;
-  created_at: string;
+interface ReleaseInfo {
+  version: string;
+  download_url?: string;
 }
 
-const formatDateShort = (iso: string | null | undefined) => {
-  if (!iso) return "Never";
-  try {
-    return new Date(iso).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-    });
-  } catch {
-    return "Recently";
+function buildSmoothAreaPaths(
+  points: Array<{ x: number; y: number }>,
+  height: number
+) {
+  if (points.length === 0) return { linePath: "", areaPath: "" };
+  if (points.length === 1) {
+    const p = points[0];
+    return {
+      linePath: `M ${p.x} ${p.y}`,
+      areaPath: `M ${p.x} ${height} L ${p.x} ${p.y} L ${p.x} ${height} Z`,
+    };
   }
-};
+  let line = `M ${points[0].x} ${points[0].y}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i];
+    const p1 = points[i + 1];
+    const cx = (p0.x + p1.x) / 2;
+    line += ` C ${cx} ${p0.y}, ${cx} ${p1.y}, ${p1.x} ${p1.y}`;
+  }
+  const first = points[0];
+  const last = points[points.length - 1];
+  const area = `${line} L ${last.x} ${height} L ${first.x} ${height} Z`;
+  return { linePath: line, areaPath: area };
+}
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -66,13 +86,21 @@ export default function DashboardPage() {
   const [fullName, setFullName] = useState("");
   const [exportingData, setExportingData] = useState(false);
 
-  // Real Telemetry State
+  // Real Telemetry & Devices State
   const [analytics, setAnalytics] = useState<AnalyticsPayload | null>(null);
   const [devices, setDevices] = useState<DeviceItem[]>([]);
-  const [apiKeys, setApiKeys] = useState<ApiKeyItem[]>([]);
+  const [releaseInfo, setReleaseInfo] = useState<ReleaseInfo | null>(null);
   const [telemetryLoading, setTelemetryLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [hoveredDay, setHoveredDay] = useState<string | null>(null);
+
+  // Interactive UI State
+  const [chartWindow, setChartWindow] = useState<"7d" | "24h">("7d");
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [resetCountdown, setResetCountdown] = useState({
+    days: 0,
+    hours: 0,
+    minutes: 0,
+  });
 
   // 1. Authenticate user + verify waitlist gate
   useEffect(() => {
@@ -125,17 +153,26 @@ export default function DashboardPage() {
     };
   }, [router, supabase]);
 
-  // 2. Load real request telemetry + devices + active keys when approved
+  // 2. Load real telemetry + devices + desktop release
   const loadDashboardTelemetry = useCallback(async () => {
     try {
-      const [analyticsRes, devicesRes, keysRes] = await Promise.all([
+      const [analyticsRes, devicesRes, releaseRes] = await Promise.all([
         fetch("/api/usage/analytics", { cache: "no-store" }),
         fetch("/api/devices", { cache: "no-store" }),
-        fetch("/api/keys", { cache: "no-store" }),
+        fetch("/api/releases/latest", { cache: "no-store" }),
       ]);
+
       if (analyticsRes.ok) {
         const aData = await analyticsRes.json();
+        const q = aData?.quota || {};
         setAnalytics({
+          limit: {
+            used_percent: typeof q.used_percent === "number" ? q.used_percent : null,
+            remaining_percent: typeof q.remaining_percent === "number" ? q.remaining_percent : null,
+            is_exceeded: !!q.is_exceeded,
+            unknown: !!q.unknown,
+            resets_at: q.resets_at || new Date().toISOString(),
+          },
           totalCalls: Number(aData.totalCalls || 0),
           dailyDistribution: Array.isArray(aData.dailyDistribution)
             ? aData.dailyDistribution.map((d: any) => ({
@@ -143,26 +180,31 @@ export default function DashboardPage() {
                 calls: Number(d.calls || 0),
               }))
             : [],
-          modelBreakdown: Array.isArray(aData.modelBreakdown)
-            ? aData.modelBreakdown.map((m: any) => ({
-                name: String(m.name),
-                calls: Number(m.calls || 0),
-                pct: Number(m.pct || 0),
+          hourlyDistribution: Array.isArray(aData.hourlyDistribution)
+            ? aData.hourlyDistribution.map((h: any) => ({
+                hour: String(h.hour),
+                calls: Number(h.calls || 0),
               }))
             : [],
         });
       }
+
       if (devicesRes.ok) {
         const dData = await devicesRes.json();
         setDevices(Array.isArray(dData.devices) ? dData.devices : []);
       }
-      if (keysRes.ok) {
-        const kData = await keysRes.json();
-        const rows: ApiKeyItem[] = Array.isArray(kData.keys) ? kData.keys : [];
-        setApiKeys(rows.filter((k) => !k.revoked));
+
+      if (releaseRes.ok) {
+        const rData = await releaseRes.json();
+        if (rData?.version) {
+          setReleaseInfo({
+            version: String(rData.version),
+            download_url: rData.download_url || "",
+          });
+        }
       }
     } catch {
-      // No fake fallback values
+      // No synthetic fallbacks
     } finally {
       setTelemetryLoading(false);
     }
@@ -209,6 +251,27 @@ export default function DashboardPage() {
     };
   }, [waitlistState]);
 
+  // 3. Weekly Reset Countdown (Every Monday 00:00 UTC)
+  useEffect(() => {
+    function tick() {
+      const now = new Date();
+      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+      const sinceMonday = (d.getUTCDay() + 6) % 7;
+      d.setUTCDate(d.getUTCDate() - sinceMonday);
+      const nextReset = new Date(d.getTime() + 7 * 24 * 3600 * 1000);
+      const msLeft = Math.max(0, nextReset.getTime() - now.getTime());
+
+      const days = Math.floor(msLeft / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((msLeft % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+      const minutes = Math.floor((msLeft % (1000 * 60 * 60)) / (1000 * 60));
+
+      setResetCountdown({ days, hours, minutes });
+    }
+    tick();
+    const interval = setInterval(tick, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
   const handleToggleDeviceConnection = async (device: DeviceItem) => {
     const action = device.status === "Disconnected" ? "reconnect" : "disconnect";
     setBusyId(device.id);
@@ -221,19 +284,6 @@ export default function DashboardPage() {
           deviceId: device.id,
           deviceName: device.name,
         }),
-      });
-      if (res.ok) await loadDashboardTelemetry();
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleRevokeKey = async (id: string) => {
-    if (!confirm("Revoke this key? Any desktop session using it will be signed out.")) return;
-    setBusyId(id);
-    try {
-      const res = await fetch(`/api/keys?id=${encodeURIComponent(id)}`, {
-        method: "DELETE",
       });
       if (res.ok) await loadDashboardTelemetry();
     } finally {
@@ -255,7 +305,7 @@ export default function DashboardPage() {
     setExportingData(true);
     try {
       const res = await fetch("/api/account/export");
-      const data = res.ok ? await res.json() : { profile: user, devices, apiKeys };
+      const data = res.ok ? await res.json() : { profile: user, devices };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -278,7 +328,7 @@ export default function DashboardPage() {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "#000000",
+          background: "#050507",
         }}
       >
         <RefreshCw size={26} className="animate-spin" style={{ color: "#71717a" }} />
@@ -336,7 +386,6 @@ export default function DashboardPage() {
           }
         `}</style>
 
-        {/* Minimal Palama Top Bar */}
         <header
           style={{
             height: 68,
@@ -386,7 +435,6 @@ export default function DashboardPage() {
           </button>
         </header>
 
-        {/* Editorial Sanctuary Stage */}
         <main className="pw-gate-grid">
           <div>
             <div
@@ -490,7 +538,6 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Right Architectural Dossier */}
           <div
             style={{
               background: "rgba(255,255,255,0.02)",
@@ -599,6 +646,25 @@ export default function DashboardPage() {
     );
   }
 
+  // Usage Limit Calculations (Strict Percentage Only - Zero Token Mention)
+  const limit = analytics?.limit;
+  const usedPct = limit && limit.used_percent !== null ? limit.used_percent : null;
+  const remainingPct = limit && limit.remaining_percent !== null ? limit.remaining_percent : null;
+  const isExceeded = !!limit?.is_exceeded || (usedPct !== null && usedPct >= 100);
+  const isWarning = !isExceeded && usedPct !== null && usedPct >= 80;
+  const barFillPct = usedPct !== null ? Math.min(100, Math.max(0, usedPct)) : 0;
+
+  let resetDateLabel = "Monday 00:00 UTC";
+  try {
+    if (limit?.resets_at) {
+      resetDateLabel = new Date(limit.resets_at).toLocaleDateString("en-US", {
+        weekday: "long",
+        month: "short",
+        day: "numeric",
+      });
+    }
+  } catch {}
+
   const dailyRows =
     analytics?.dailyDistribution && analytics.dailyDistribution.length > 0
       ? analytics.dailyDistribution
@@ -611,9 +677,49 @@ export default function DashboardPage() {
           { day: "Sat", calls: 0 },
           { day: "Sun", calls: 0 },
         ];
-  const maxDailyCalls = Math.max(...dailyRows.map((d) => d.calls), 1);
-  const desktopKeys = apiKeys.filter((k) => /desktop/i.test(k.name));
-  const latestKey = desktopKeys[0] || apiKeys[0] || null;
+
+  const hourlyRows =
+    analytics?.hourlyDistribution && analytics.hourlyDistribution.length > 0
+      ? analytics.hourlyDistribution
+      : Array.from({ length: 24 }, (_, i) => ({
+          hour: `${String(i).padStart(2, "0")}:00`,
+          calls: 0,
+        }));
+
+  const chartSeries =
+    chartWindow === "7d"
+      ? dailyRows.map((d) => ({ label: d.day, calls: d.calls }))
+      : hourlyRows.map((h) => ({ label: h.hour, calls: h.calls }));
+
+  const chartTotal = chartSeries.reduce((sum, item) => sum + item.calls, 0);
+  const maxSeriesVal = Math.max(...chartSeries.map((p) => p.calls), 1);
+
+  const svgWidth = 640;
+  const svgHeight = 148;
+  const padX = 14;
+  const padY = 16;
+  const usableW = svgWidth - padX * 2;
+  const usableH = svgHeight - padY * 2;
+
+  const svgPoints = chartSeries.map((pt, idx) => {
+    const x =
+      chartSeries.length > 1
+        ? padX + (idx / (chartSeries.length - 1)) * usableW
+        : svgWidth / 2;
+    const ratio = chartTotal > 0 ? pt.calls / maxSeriesVal : 0;
+    const y = padY + usableH * (1 - ratio);
+    return { x, y, ...pt };
+  });
+
+  const { linePath, areaPath } = buildSmoothAreaPaths(svgPoints, svgHeight);
+  const hoveredPoint =
+    hoveredIdx !== null && svgPoints[hoveredIdx] ? svgPoints[hoveredIdx] : null;
+
+  const hasDevices = devices.length > 0;
+  const peakEntry = chartSeries.reduce(
+    (best, cur) => (cur.calls > best.calls ? cur : best),
+    chartSeries[0] || { label: "-", calls: 0 }
+  );
 
   return (
     <DashboardShell
@@ -626,126 +732,124 @@ export default function DashboardPage() {
       exporting={exportingData}
     >
       <style>{`
-        .po-bento {
-          display: grid;
-          grid-template-columns: 1.55fr 1fr;
-          gap: 18px;
-          align-items: stretch;
-        }
-        .po-hero-surface {
-          background:
-            radial-gradient(ellipse 80% 55% at 0% 0%, rgba(255,255,255,0.045) 0%, transparent 65%),
-            rgba(255, 255, 255, 0.02);
-          border: 1px solid rgba(255, 255, 255, 0.11);
-          border-radius: 20px;
-          padding: 28px;
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-          gap: 24px;
-        }
-        .po-side-surface {
-          background: rgba(255, 255, 255, 0.02);
-          border: 1px solid rgba(255, 255, 255, 0.09);
-          border-radius: 20px;
-          padding: 28px;
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-          gap: 22px;
-        }
-        .po-big-figure {
-          font-size: clamp(2.3rem, 4.2vw, 3.15rem);
-          font-weight: 600;
-          letter-spacing: -0.048em;
-          line-height: 1.0;
-          color: #ffffff;
-          font-variant-numeric: tabular-nums;
-        }
-        .po-submetrics {
+        .pb-flight-rail {
           display: grid;
           grid-template-columns: repeat(3, minmax(0, 1fr));
-          border-top: 1px solid rgba(255, 255, 255, 0.08);
-          border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-          padding: 16px 0;
-        }
-        .po-submetric {
-          padding-right: 16px;
-        }
-        .po-submetric + .po-submetric {
-          border-left: 1px solid rgba(255, 255, 255, 0.08);
-          padding-left: 18px;
-        }
-        .po-bars-stage {
-          position: relative;
-          display: grid;
-          grid-template-columns: repeat(7, minmax(0, 1fr));
           gap: 12px;
-          align-items: end;
-          height: 150px;
-          padding-top: 24px;
         }
-        .po-gridline {
-          position: absolute;
-          left: 0;
-          right: 0;
-          border-top: 1px dashed rgba(255, 255, 255, 0.06);
-          pointer-events: none;
+        .pb-step-card {
+          background: #0a0a0d;
+          border: 1px solid rgba(255, 255, 255, 0.085);
+          border-radius: 14px;
+          padding: 14px 16px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          text-decoration: none;
+          transition: border-color 0.16s ease, background 0.16s ease;
         }
-        .po-bar-col {
-          height: 100%;
+        .pb-step-card:hover {
+          border-color: rgba(255, 255, 255, 0.2);
+          background: #0e0e12;
+        }
+        .pb-bento-main {
+          display: grid;
+          grid-template-columns: 1.6fr 1fr;
+          gap: 16px;
+          align-items: stretch;
+        }
+        .pb-limit-card {
+          background: #060608;
+          border: 1px solid rgba(255, 255, 255, 0.08);
+          border-radius: 14px;
+          padding: 18px 20px;
           display: flex;
           flex-direction: column;
-          justify-content: flex-end;
-          align-items: center;
-          gap: 10px;
-          position: relative;
-          z-index: 2;
+          gap: 12px;
         }
-        .po-bar-track {
-          width: 100%;
-          max-width: 34px;
-          height: 106px;
-          background: rgba(255, 255, 255, 0.035);
-          border-radius: 7px;
-          display: flex;
-          align-items: flex-end;
+        .pb-limit-track {
+          height: 8px;
+          border-radius: 9999px;
+          background: rgba(255, 255, 255, 0.08);
           overflow: hidden;
         }
-        @media (max-width: 980px) {
-          .po-bento {
-            grid-template-columns: 1fr;
-          }
+        .pb-chart-box {
+          position: relative;
+          height: 184px;
+          width: 100%;
+          border-radius: 14px;
+          background: #060608;
+          border: 1px solid rgba(255, 255, 255, 0.06);
+          padding: 12px 12px 26px;
+          overflow: hidden;
         }
-        @media (max-width: 600px) {
-          .po-hero-surface,
-          .po-side-surface {
-            padding: 20px;
-          }
-          .po-submetrics {
+        .pb-seg-switch {
+          display: inline-flex;
+          padding: 3px;
+          border-radius: 9999px;
+          background: #060608;
+          border: 1px solid rgba(255, 255, 255, 0.09);
+        }
+        .pb-seg-btn {
+          border: none;
+          background: transparent;
+          color: #71717a;
+          font-size: 0.75rem;
+          font-weight: 500;
+          padding: 4px 11px;
+          border-radius: 9999px;
+          cursor: pointer;
+          font-family: inherit;
+          transition: background 0.15s ease, color 0.15s ease;
+        }
+        .pb-seg-btn.active {
+          background: #ffffff;
+          color: #09090b;
+          font-weight: 600;
+        }
+        .pb-metric-list {
+          display: flex;
+          flex-direction: column;
+          border: 1px solid rgba(255, 255, 255, 0.07);
+          border-radius: 14px;
+          background: #060608;
+          overflow: hidden;
+        }
+        .pb-metric-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 13px 16px;
+          font-size: 0.83rem;
+        }
+        .pb-metric-row + .pb-metric-row {
+          border-top: 1px solid rgba(255, 255, 255, 0.06);
+        }
+        @media (max-width: 1020px) {
+          .pb-bento-main {
             grid-template-columns: 1fr;
-            gap: 12px;
           }
-          .po-submetric + .po-submetric {
-            border-left: none;
-            border-top: 1px solid rgba(255, 255, 255, 0.06);
-            padding-left: 0;
-            padding-top: 12px;
+          .pb-flight-rail {
+            grid-template-columns: 1fr;
           }
         }
       `}</style>
 
-      {/* Editorial Workspace Header */}
+      {/* Top Editorial Workspace Header */}
       <div className="pd-page-head">
         <div>
-          <div className="pd-eyebrow">Workspace Console · {user?.email}</div>
+          <div className="pd-eyebrow">
+            <span className="pd-live-dot" />
+            <span>Workspace Operational · {user?.email}</span>
+          </div>
           <h1 className="pd-h1">Welcome back, {fullName || "Account"}</h1>
           <p className="pd-sub">
-            Manage your Palama Desktop pairing, active access keys, and weekly activity.
+            Monitor your weekly usage limit, desktop app activity, and connected devices.
           </p>
         </div>
 
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Link href="/download" className="pd-btn-ghost">
             <Download size={14} />
             <span>Download App</span>
@@ -757,270 +861,473 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Main Architectural Bento Stage */}
-      <div className="po-bento">
-        {/* Left: Weekly Activity & Request Telemetry */}
-        <section className="po-hero-surface">
-          <div>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 18 }}>
-              <span style={{ fontSize: "0.72rem", fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: "#71717a" }}>
-                Weekly Workspace Activity
-              </span>
-              <span className="pd-pill active">
-                {waitlistState?.isAdmin ? "Admin Access" : "Early Access Active"}
-              </span>
-            </div>
-
-            <div style={{ display: "flex", alignItems: "baseline", gap: 14, flexWrap: "wrap", marginBottom: 20 }}>
-              <span className="po-big-figure">
-                {analytics ? analytics.totalCalls.toLocaleString() : "..."}
-              </span>
-              <span style={{ fontSize: "0.92rem", color: "#8b8b93" }}>
-                {analytics ? "requests completed this week" : "loading activity logs"}
-              </span>
-            </div>
-
-            {/* 3 Architectural Inline Metrics */}
-            <div className="po-submetrics">
-              <div className="po-submetric">
-                <div style={{ fontSize: "0.74rem", color: "#71717a", marginBottom: 4 }}>Active keys</div>
-                <div style={{ fontSize: "1.22rem", fontWeight: 600, color: "#ffffff", letterSpacing: "-0.03em" }}>
-                  {telemetryLoading ? "..." : apiKeys.length}
-                </div>
+      {/* 3-Card Flight-Deck Readiness Strip */}
+      <div className="pb-flight-rail">
+        <div className="pb-step-card">
+          <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
+            <CheckCircle2 size={16} style={{ color: "#22c55e", flexShrink: 0 }} />
+            <div>
+              <div style={{ fontSize: "0.84rem", fontWeight: 600, color: "#ffffff" }}>
+                Account Access
               </div>
-              <div className="po-submetric">
-                <div style={{ fontSize: "0.74rem", color: "#71717a", marginBottom: 4 }}>Models used</div>
-                <div style={{ fontSize: "1.22rem", fontWeight: 600, color: "#ffffff", letterSpacing: "-0.03em" }}>
-                  {analytics ? analytics.modelBreakdown.length : "..."}
-                </div>
-              </div>
-              <div className="po-submetric">
-                <div style={{ fontSize: "0.74rem", color: "#71717a", marginBottom: 4 }}>Registered nodes</div>
-                <div style={{ fontSize: "1.22rem", fontWeight: 600, color: "#ffffff", letterSpacing: "-0.03em" }}>
-                  {telemetryLoading ? "..." : devices.length}
-                </div>
+              <div style={{ fontSize: "0.74rem", color: "#71717a" }}>
+                {waitlistState?.isAdmin ? "Admin workspace unlocked" : "Early access approved"}
               </div>
             </div>
           </div>
+          <span className="pd-pill active">Unlocked</span>
+        </div>
 
-          {/* 7-Day Request Telemetry */}
-          <div>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6, gap: 10, flexWrap: "wrap" }}>
-              <div>
-                <div style={{ fontSize: "0.94rem", fontWeight: 600, color: "#ffffff" }}>Daily Requests (UTC)</div>
-                <div style={{ fontSize: "0.78rem", color: "#71717a" }}>
-                  {analytics && analytics.totalCalls === 0
-                    ? "Run tasks in Palama Desktop to stream daily activity."
-                    : "Monday through Sunday verified request activity"}
-                </div>
+        <div className="pb-step-card">
+          <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
+            <Gauge size={16} style={{ color: isExceeded ? "#fca5a5" : isWarning ? "#fbbf24" : "#ffffff", flexShrink: 0 }} />
+            <div>
+              <div style={{ fontSize: "0.84rem", fontWeight: 600, color: "#ffffff" }}>
+                Weekly Allowance
               </div>
-              <button
-                type="button"
-                className="pd-btn-ghost"
-                style={{ height: 32, padding: "0 12px", fontSize: "0.76rem" }}
-                onClick={loadDashboardTelemetry}
-              >
-                <RefreshCw size={12} />
-                <span>Refresh</span>
-              </button>
+              <div style={{ fontSize: "0.74rem", color: "#71717a" }}>
+                {!analytics
+                  ? "Checking usage limit..."
+                  : remainingPct !== null
+                    ? `${remainingPct}% available until Monday UTC`
+                    : "Usage limit syncing"}
+              </div>
+            </div>
+          </div>
+          <span className={isExceeded ? "pd-pill danger" : "pd-pill active"}>
+            {remainingPct !== null ? `${Math.round(remainingPct)}% Left` : "Active"}
+          </span>
+        </div>
+
+        <Link href="/auth/desktop" className="pb-step-card">
+          <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
+            <span
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: "50%",
+                background: hasDevices ? "#22c55e" : "#f59e0b",
+                boxShadow: hasDevices ? "0 0 8px rgba(34,197,94,0.6)" : "0 0 8px rgba(245,158,11,0.55)",
+                flexShrink: 0,
+              }}
+            />
+            <div>
+              <div style={{ fontSize: "0.84rem", fontWeight: 600, color: "#ffffff" }}>
+                Desktop Companion
+              </div>
+              <div style={{ fontSize: "0.74rem", color: "#71717a" }}>
+                {telemetryLoading
+                  ? "Checking machines..."
+                  : hasDevices
+                    ? `${devices.length} online node`
+                    : "Sign in via Palama Desktop"}
+              </div>
+            </div>
+          </div>
+          <ArrowUpRight size={14} style={{ color: "#a1a1aa" }} />
+        </Link>
+      </div>
+
+      {/* Main Bento Row: Usage Limit & Activity Curve (Left) | Workspace Summary & Release (Right) */}
+      <div className="pb-bento-main">
+        {/* Left: Weekly Usage Limit + Activity Curve */}
+        <section className="pd-panel" style={{ justifyContent: "space-between" }}>
+          <div className="pb-limit-card">
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Gauge size={15} style={{ color: "#a1a1aa" }} />
+                <span style={{ fontSize: "0.88rem", fontWeight: 600, color: "#ffffff" }}>
+                  Weekly Usage Limit
+                </span>
+              </div>
+              <span className={isExceeded ? "pd-pill danger" : "pd-pill active"}>
+                {isExceeded
+                  ? "Limit Reached"
+                  : `Resets in ${resetCountdown.days}d ${resetCountdown.hours}h ${resetCountdown.minutes}m`}
+              </span>
             </div>
 
-            <div className="po-bars-stage">
-              <div className="po-gridline" style={{ top: 28 }} />
-              <div className="po-gridline" style={{ top: 76 }} />
-              {dailyRows.map((d) => {
-                const barH = d.calls > 0 ? Math.max(10, Math.round((d.calls / maxDailyCalls) * 100)) : 4;
-                const isPeak = d.calls === maxDailyCalls && d.calls > 0;
-                const isHover = hoveredDay === d.day;
-                return (
-                  <div
-                    key={d.day}
-                    className="po-bar-col"
-                    onMouseEnter={() => setHoveredDay(d.day)}
-                    onMouseLeave={() => setHoveredDay(null)}
+            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
+                <span
+                  style={{
+                    fontSize: "2.25rem",
+                    fontWeight: 600,
+                    letterSpacing: "-0.045em",
+                    color: "#ffffff",
+                    lineHeight: 1,
+                    fontVariantNumeric: "tabular-nums",
+                  }}
+                >
+                  {!analytics ? "..." : remainingPct !== null ? `${remainingPct}%` : "N/A"}
+                </span>
+                <span style={{ fontSize: "0.84rem", color: "#8b8b93" }}>
+                  remaining this week
+                </span>
+              </div>
+
+              <span style={{ fontSize: "0.8rem", color: "#a1a1aa", fontVariantNumeric: "tabular-nums" }}>
+                {analytics ? `${usedPct ?? 0}% used this week` : "..."}
+              </span>
+            </div>
+
+            <div className="pb-limit-track" title={usedPct !== null ? `${usedPct}% used` : undefined}>
+              <div
+                style={{
+                  height: "100%",
+                  width: `${barFillPct}%`,
+                  borderRadius: 9999,
+                  background: isExceeded ? "#ef4444" : isWarning ? "#f59e0b" : "#ffffff",
+                  transition: "width 0.4s ease",
+                }}
+              />
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12, fontSize: "0.76rem", color: "#71717a" }}>
+              <span>Used: <strong style={{ color: "#e4e4e7" }}>{usedPct !== null ? `${usedPct}%` : "-"}</strong></span>
+              <span>Remaining: <strong style={{ color: "#e4e4e7" }}>{remainingPct !== null ? `${remainingPct}%` : "-"}</strong></span>
+              <span>Next reset: <strong style={{ color: "#e4e4e7" }}>{resetDateLabel}</strong></span>
+            </div>
+          </div>
+
+          {/* Interactive SVG Area Chart */}
+          <div>
+            <div className="pd-panel-head" style={{ marginBottom: 12 }}>
+              <div>
+                <h2 className="pd-panel-title">Activity Rhythm</h2>
+                <p className="pd-panel-desc">
+                  {chartWindow === "7d"
+                    ? "Relative desktop usage cadence since Monday UTC"
+                    : "Relative desktop usage across 24 UTC hours"}
+                </p>
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div className="pb-seg-switch">
+                  <button
+                    type="button"
+                    className={`pb-seg-btn ${chartWindow === "7d" ? "active" : ""}`}
+                    onClick={() => {
+                      setChartWindow("7d");
+                      setHoveredIdx(null);
+                    }}
                   >
-                    {isHover && (
-                      <div
-                        style={{
-                          position: "absolute",
-                          top: -4,
-                          background: "#ffffff",
-                          color: "#09090b",
-                          padding: "3px 8px",
-                          borderRadius: 6,
-                          fontSize: "0.71rem",
-                          fontWeight: 600,
-                          whiteSpace: "nowrap",
-                          pointerEvents: "none",
-                          zIndex: 6,
-                        }}
-                      >
-                        {d.calls} {d.calls === 1 ? "request" : "requests"}
-                      </div>
-                    )}
-                    <div className="po-bar-track">
-                      <div
-                        style={{
-                          width: "100%",
-                          height: `${barH}%`,
-                          borderRadius: 5,
-                          background:
-                            d.calls === 0
-                              ? "rgba(255,255,255,0.08)"
-                              : isPeak || isHover
-                                ? "#ffffff"
-                                : "rgba(255,255,255,0.42)",
-                          transition: "height 0.35s ease, background 0.18s ease",
-                        }}
-                      />
+                    7D
+                  </button>
+                  <button
+                    type="button"
+                    className={`pb-seg-btn ${chartWindow === "24h" ? "active" : ""}`}
+                    onClick={() => {
+                      setChartWindow("24h");
+                      setHoveredIdx(null);
+                    }}
+                  >
+                    24H
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="pd-btn-ghost"
+                  style={{ height: 30, width: 30, padding: 0 }}
+                  onClick={loadDashboardTelemetry}
+                  title="Refresh telemetry"
+                >
+                  <RefreshCw size={12} />
+                </button>
+              </div>
+            </div>
+
+            <div className="pb-chart-box" onMouseLeave={() => setHoveredIdx(null)}>
+              <div
+                style={{
+                  position: "absolute",
+                  inset: "16px 12px 28px",
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "space-between",
+                  pointerEvents: "none",
+                }}
+              >
+                <div style={{ borderBottom: "1px dashed rgba(255,255,255,0.06)" }} />
+                <div style={{ borderBottom: "1px dashed rgba(255,255,255,0.06)" }} />
+                <div style={{ borderBottom: "1px dashed rgba(255,255,255,0.06)" }} />
+              </div>
+
+              {chartTotal === 0 ? (
+                <>
+                  <svg
+                    viewBox="0 0 640 148"
+                    preserveAspectRatio="none"
+                    style={{ width: "100%", height: "100%", opacity: 0.25 }}
+                  >
+                    <path
+                      d="M 0 120 C 120 116, 220 98, 320 108 C 430 116, 520 94, 640 106 L 640 148 L 0 148 Z"
+                      fill="rgba(255,255,255,0.07)"
+                    />
+                    <path
+                      d="M 0 120 C 120 116, 220 98, 320 108 C 430 116, 520 94, 640 106"
+                      fill="none"
+                      stroke="rgba(255,255,255,0.35)"
+                      strokeWidth={1.5}
+                    />
+                  </svg>
+
+                  <div
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      textAlign: "center",
+                      padding: 18,
+                      background: "radial-gradient(circle at center, rgba(6,6,8,0.88) 0%, rgba(6,6,8,0.45) 100%)",
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: 32,
+                        height: 32,
+                        borderRadius: 9999,
+                        background: "#111116",
+                        border: "1px solid rgba(255,255,255,0.12)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        color: "#d4d4d8",
+                        marginBottom: 8,
+                      }}
+                    >
+                      <Activity size={14} />
                     </div>
-                    <span style={{ fontSize: "0.74rem", color: isHover ? "#ffffff" : "#71717a", fontWeight: 500 }}>
-                      {d.day}
-                    </span>
+                    <div style={{ fontSize: "0.82rem", fontWeight: 600, color: "#ffffff" }}>
+                      No desktop activity recorded yet
+                    </div>
+                    <div style={{ fontSize: "0.74rem", color: "#71717a", maxWidth: 280, marginTop: 3 }}>
+                      Run tasks inside Palama Co-Worker on Windows to track live usage here.
+                    </div>
                   </div>
-                );
-              })}
+                </>
+              ) : (
+                <>
+                  <svg
+                    viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+                    preserveAspectRatio="none"
+                    style={{ width: "100%", height: "100%", overflow: "visible" }}
+                  >
+                    <defs>
+                      <linearGradient id="palamaAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="rgba(255,255,255,0.28)" />
+                        <stop offset="100%" stopColor="rgba(255,255,255,0)" />
+                      </linearGradient>
+                    </defs>
+
+                    <path d={areaPath} fill="url(#palamaAreaGrad)" />
+                    <path
+                      d={linePath}
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeWidth={2}
+                      vectorEffect="non-scaling-stroke"
+                    />
+
+                    {hoveredPoint && (
+                      <line
+                        x1={hoveredPoint.x}
+                        y1={padY}
+                        x2={hoveredPoint.x}
+                        y2={svgHeight}
+                        stroke="rgba(255,255,255,0.28)"
+                        strokeDasharray="3 3"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    )}
+
+                    {svgPoints.map((pt, idx) => {
+                      const isHover = hoveredIdx === idx;
+                      return (
+                        <g key={pt.label}>
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={isHover ? 5 : pt.calls > 0 ? 3 : 0}
+                            fill="#ffffff"
+                            stroke="#060608"
+                            strokeWidth={1.5}
+                          />
+                          <rect
+                            x={pt.x - usableW / chartSeries.length / 2}
+                            y={0}
+                            width={usableW / chartSeries.length}
+                            height={svgHeight}
+                            fill="transparent"
+                            style={{ cursor: "crosshair" }}
+                            onMouseEnter={() => setHoveredIdx(idx)}
+                          />
+                        </g>
+                      );
+                    })}
+                  </svg>
+
+                  {hoveredPoint && (
+                    <div
+                      style={{
+                        position: "absolute",
+                        top: 10,
+                        right: 12,
+                        background: "#ffffff",
+                        color: "#09090b",
+                        padding: "4px 10px",
+                        borderRadius: 9999,
+                        fontSize: "0.73rem",
+                        fontWeight: 600,
+                        pointerEvents: "none",
+                        boxShadow: "0 8px 20px rgba(0,0,0,0.45)",
+                      }}
+                    >
+                      {hoveredPoint.label} ·{" "}
+                      {chartTotal > 0
+                        ? `${Math.round((hoveredPoint.calls / chartTotal) * 100)}% share`
+                        : "0%"}
+                    </div>
+                  )}
+                </>
+              )}
+
+              <div
+                style={{
+                  position: "absolute",
+                  left: 14,
+                  right: 14,
+                  bottom: 6,
+                  display: "flex",
+                  justifyContent: "space-between",
+                  fontSize: "0.68rem",
+                  color: "#71717a",
+                  pointerEvents: "none",
+                }}
+              >
+                {chartWindow === "7d" ? (
+                  dailyRows.map((d) => <span key={d.day}>{d.day}</span>)
+                ) : (
+                  <>
+                    <span>00:00</span>
+                    <span>06:00</span>
+                    <span>12:00</span>
+                    <span>18:00</span>
+                    <span>23:00</span>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </section>
 
-        {/* Right: Desktop Companion & Active Model Mix */}
-        <section className="po-side-surface">
+        {/* Right: Workspace Overview & Desktop Release Summary */}
+        <section className="pd-panel" style={{ justifyContent: "space-between" }}>
           <div>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
-              <span style={{ fontSize: "0.72rem", fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: "#71717a" }}>
-                Desktop Companion
-              </span>
-              <span className={latestKey || devices.length > 0 ? "pd-pill active" : "pd-pill"}>
-                {telemetryLoading
-                  ? "Checking"
-                  : latestKey || devices.length > 0
-                    ? "Authorized"
-                    : "Not Paired"}
-              </span>
+            <div className="pd-panel-head" style={{ marginBottom: 14 }}>
+              <div>
+                <h2 className="pd-panel-title">Desktop Companion</h2>
+                <p className="pd-panel-desc">Windows desktop build &amp; account state</p>
+              </div>
+              {releaseInfo?.version && (
+                <span className="pd-pill active">{releaseInfo.version}</span>
+              )}
+            </div>
+
+            <div className="pb-metric-list" style={{ marginBottom: 16 }}>
+              <div className="pb-metric-row">
+                <span style={{ color: "#71717a" }}>Account status</span>
+                <strong style={{ color: "#ffffff" }}>
+                  {isExceeded ? "Limit Reached" : "Active"}
+                </strong>
+              </div>
+              <div className="pb-metric-row">
+                <span style={{ color: "#71717a" }}>Peak {chartWindow === "7d" ? "day" : "hour"}</span>
+                <strong style={{ color: "#ffffff" }}>
+                  {chartTotal > 0 ? peakEntry.label : "-"}
+                </strong>
+              </div>
+              <div className="pb-metric-row">
+                <span style={{ color: "#71717a" }}>Registered devices</span>
+                <strong style={{ color: "#ffffff", fontVariantNumeric: "tabular-nums" }}>
+                  {telemetryLoading ? "..." : devices.length}
+                </strong>
+              </div>
+              <div className="pb-metric-row">
+                <span style={{ color: "#71717a" }}>Desktop client</span>
+                <strong style={{ color: "#ffffff" }}>
+                  {releaseInfo?.version || "Windows 10 / 11"}
+                </strong>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <Link href="/auth/desktop" className="pd-btn-primary" style={{ flex: 1 }}>
+                <Laptop size={13} />
+                <span>Authorize Desktop</span>
+              </Link>
+              <Link href="/download" className="pd-btn-ghost">
+                <Download size={13} />
+                <span>Installer</span>
+              </Link>
             </div>
 
             <div
               style={{
-                background: "rgba(255,255,255,0.025)",
-                border: "1px solid rgba(255,255,255,0.08)",
-                borderRadius: 14,
-                padding: "16px 18px",
-                marginBottom: 14,
+                borderTop: "1px solid rgba(255,255,255,0.075)",
+                paddingTop: 14,
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 10,
               }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: 11, marginBottom: 10 }}>
-                <div
-                  style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: 10,
-                    background: "rgba(255,255,255,0.07)",
-                    border: "1px solid rgba(255,255,255,0.12)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    color: "#ffffff",
-                  }}
-                >
-                  <Monitor size={15} />
-                </div>
-                <div>
-                  <div style={{ fontSize: "0.92rem", fontWeight: 600, color: "#ffffff" }}>
-                    Palama Desktop App
-                  </div>
-                  <div style={{ fontSize: "0.76rem", color: "#71717a" }}>
-                    {telemetryLoading
-                      ? "Loading authorization status..."
-                      : latestKey
-                        ? `Key ${latestKey.prefix}... · Last used ${formatDateShort(latestKey.last_used_at)}`
-                        : "Connect via /auth/desktop to issue an access key"}
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-                <Link href="/auth/desktop" className="pd-btn-primary" style={{ height: 34, padding: "0 14px", fontSize: "0.78rem", flex: 1 }}>
-                  <span>{latestKey ? "Pair Another App" : "Pair Desktop"}</span>
-                </Link>
-                <Link href="/dashboard/devices" className="pd-btn-ghost" style={{ height: 34, padding: "0 13px", fontSize: "0.78rem" }}>
-                  <span>Manage</span>
-                </Link>
-              </div>
+              <span style={{ fontSize: "0.76rem", color: "#71717a" }}>Account Archive</span>
+              <button
+                type="button"
+                className="pd-btn-ghost"
+                style={{ height: 32, padding: "0 12px", fontSize: "0.76rem" }}
+                onClick={handleExportData}
+                disabled={exportingData}
+              >
+                <Download size={12} />
+                <span>{exportingData ? "Exporting..." : "Export JSON"}</span>
+              </button>
             </div>
-          </div>
-
-          <div style={{ borderTop: "1px solid rgba(255,255,255,0.08)", paddingTop: 18 }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
-              <span style={{ fontSize: "0.72rem", fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: "#71717a" }}>
-                Models This Week
-              </span>
-              <span style={{ fontSize: "0.76rem", color: "#71717a" }}>
-                {analytics ? `${analytics.modelBreakdown.length} used` : ""}
-              </span>
-            </div>
-
-            {!analytics || analytics.modelBreakdown.length === 0 ? (
-              <div style={{ fontSize: "0.82rem", color: "#71717a", lineHeight: 1.55 }}>
-                No model requests recorded since Monday 00:00 UTC. Active models appear here once you run a task in Palama Desktop.
-              </div>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                {analytics.modelBreakdown.slice(0, 4).map((m) => (
-                  <div key={m.name} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.81rem" }}>
-                      <span style={{ color: "#e4e4e7", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "65%" }}>
-                        {m.name}
-                      </span>
-                      <span style={{ color: "#a1a1aa", fontVariantNumeric: "tabular-nums" }}>
-                        {m.calls} req ({m.pct}%)
-                      </span>
-                    </div>
-                    <div style={{ height: 5, borderRadius: 9999, background: "rgba(255,255,255,0.07)", overflow: "hidden" }}>
-                      <div style={{ height: "100%", width: `${m.pct}%`, borderRadius: 9999, background: "#ffffff" }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         </section>
       </div>
 
-      {/* Authorized Desktop Keys & Registered Nodes */}
+      {/* Bottom Panel: Registered Desktop Machines */}
       <section className="pd-panel">
         <div className="pd-panel-head">
           <div>
-            <h2 className="pd-panel-title">Authorized Desktop Keys &amp; Nodes</h2>
-            <p className="pd-panel-desc">
-              Real Supabase-backed access keys issued for Palama Desktop and registered machines.
-            </p>
+            <h2 className="pd-panel-title">Registered Desktop Machines</h2>
+            <p className="pd-panel-desc">Computers signed into Palama Co-Worker on your account</p>
           </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button
-              type="button"
-              className="pd-btn-ghost"
-              style={{ height: 34, padding: "0 13px", fontSize: "0.78rem" }}
-              onClick={handleExportData}
-              disabled={exportingData}
-            >
-              <Download size={13} />
-              <span>{exportingData ? "Exporting..." : "Export JSON"}</span>
-            </button>
-            <Link href="/dashboard/devices" className="pd-btn-ghost" style={{ height: 34, padding: "0 13px", fontSize: "0.78rem" }}>
-              <span>All Keys &amp; Security</span>
-              <ArrowUpRight size={13} />
-            </Link>
-          </div>
+          <Link
+            href="/dashboard/devices"
+            className="pd-btn-ghost"
+            style={{ height: 32, padding: "0 12px", fontSize: "0.76rem" }}
+          >
+            <span>Devices &amp; Security</span>
+            <ArrowUpRight size={13} />
+          </Link>
         </div>
 
         <div className="pd-table-wrap">
           <table className="pd-table">
             <thead>
               <tr>
-                <th>Credential / Node</th>
-                <th>Identifier</th>
-                <th>Last Activity</th>
+                <th>Device</th>
+                <th>Platform</th>
+                <th>Runtime</th>
+                <th>Last Seen</th>
                 <th>Status</th>
                 <th style={{ textAlign: "right" }}>Action</th>
               </tr>
@@ -1028,24 +1335,26 @@ export default function DashboardPage() {
             <tbody>
               {telemetryLoading ? (
                 <tr>
-                  <td colSpan={5} style={{ textAlign: "center", color: "#71717a", padding: 28 }}>
-                    Loading authorized keys and nodes...
+                  <td colSpan={6} style={{ textAlign: "center", color: "#71717a", padding: 28 }}>
+                    Checking registered devices...
                   </td>
                 </tr>
-              ) : apiKeys.length === 0 && devices.length === 0 ? (
+              ) : devices.length === 0 ? (
                 <tr>
-                  <td colSpan={5} style={{ textAlign: "center", color: "#71717a", padding: 30 }}>
-                    No desktop access keys or paired nodes yet. Click{" "}
+                  <td colSpan={6} style={{ textAlign: "center", color: "#71717a", padding: 30 }}>
+                    No live desktop machine sessions reported right now. Sign in via{" "}
                     <Link href="/auth/desktop" style={{ color: "#ffffff", textDecoration: "underline" }}>
                       Connect Desktop
                     </Link>{" "}
-                    to authorize your Palama Desktop app.
+                    inside Palama Co-Worker on Windows.
                   </td>
                 </tr>
               ) : (
-                <>
-                  {apiKeys.map((k) => (
-                    <tr key={k.id}>
+                devices.map((dev) => {
+                  const isDisconnected = dev.status === "Disconnected";
+                  const isOnline = dev.status === "Active" || dev.status === "Connected";
+                  return (
+                    <tr key={dev.id}>
                       <td>
                         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                           <div
@@ -1053,7 +1362,7 @@ export default function DashboardPage() {
                               width: 30,
                               height: 30,
                               borderRadius: 8,
-                              background: "rgba(255,255,255,0.06)",
+                              background: "#121217",
                               border: "1px solid rgba(255,255,255,0.1)",
                               display: "flex",
                               alignItems: "center",
@@ -1061,92 +1370,39 @@ export default function DashboardPage() {
                               color: "#ffffff",
                             }}
                           >
-                            <KeyRound size={14} />
+                            <Monitor size={14} />
                           </div>
                           <div>
-                            <div style={{ fontWeight: 600, color: "#ffffff" }}>{k.name}</div>
+                            <div style={{ fontWeight: 600, color: "#ffffff" }}>{dev.name}</div>
                             <div style={{ fontSize: "0.73rem", color: "#71717a" }}>
-                              Created {formatDateShort(k.created_at)}
+                              ID: {dev.id.slice(0, 12)}
                             </div>
                           </div>
                         </div>
                       </td>
-                      <td style={{ fontFamily: "var(--font-geist-mono), monospace", color: "#a1a1aa" }}>
-                        {k.prefix}...
-                      </td>
-                      <td style={{ color: "#a1a1aa" }}>{formatDateShort(k.last_used_at)}</td>
+                      <td style={{ color: "#a1a1aa" }}>{dev.os}</td>
+                      <td style={{ color: "#a1a1aa" }}>{dev.runtime}</td>
+                      <td style={{ color: "#a1a1aa" }}>{dev.lastActive}</td>
                       <td>
-                        <span className="pd-pill active">Active Key</span>
+                        <span className={isOnline ? "pd-pill active" : isDisconnected ? "pd-pill danger" : "pd-pill"}>
+                          {dev.status}
+                        </span>
                       </td>
                       <td style={{ textAlign: "right" }}>
                         <button
                           type="button"
-                          className="pd-btn-danger"
-                          style={{ height: 30, padding: "0 12px", fontSize: "0.75rem" }}
-                          disabled={busyId === k.id}
-                          onClick={() => handleRevokeKey(k.id)}
+                          className={isDisconnected ? "pd-btn-ghost" : "pd-btn-danger"}
+                          style={{ height: 30, padding: "0 11px", fontSize: "0.74rem" }}
+                          disabled={busyId === dev.id}
+                          onClick={() => handleToggleDeviceConnection(dev)}
                         >
-                          {busyId === k.id ? "Revoking..." : "Revoke"}
+                          {isDisconnected ? <RotateCcw size={12} /> : <Power size={12} />}
+                          <span>{isDisconnected ? "Reconnect" : "Disconnect"}</span>
                         </button>
                       </td>
                     </tr>
-                  ))}
-
-                  {devices.map((dev) => {
-                    const isDisconnected = dev.status === "Disconnected";
-                    const isOnline = dev.status === "Active" || dev.status === "Connected";
-                    return (
-                      <tr key={dev.id}>
-                        <td>
-                          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                            <div
-                              style={{
-                                width: 30,
-                                height: 30,
-                                borderRadius: 8,
-                                background: "rgba(255,255,255,0.06)",
-                                border: "1px solid rgba(255,255,255,0.1)",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                color: "#ffffff",
-                              }}
-                            >
-                              <Monitor size={14} />
-                            </div>
-                            <div>
-                              <div style={{ fontWeight: 600, color: "#ffffff" }}>{dev.name}</div>
-                              <div style={{ fontSize: "0.73rem", color: "#71717a" }}>
-                                {dev.os} · {dev.runtime}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-                        <td style={{ fontFamily: "var(--font-geist-mono), monospace", color: "#a1a1aa" }}>
-                          {dev.id.slice(0, 12)}
-                        </td>
-                        <td style={{ color: "#a1a1aa" }}>{dev.lastActive}</td>
-                        <td>
-                          <span className={isOnline ? "pd-pill active" : isDisconnected ? "pd-pill danger" : "pd-pill"}>
-                            {dev.status}
-                          </span>
-                        </td>
-                        <td style={{ textAlign: "right" }}>
-                          <button
-                            type="button"
-                            className={isDisconnected ? "pd-btn-ghost" : "pd-btn-danger"}
-                            style={{ height: 30, padding: "0 12px", fontSize: "0.75rem" }}
-                            disabled={busyId === dev.id}
-                            onClick={() => handleToggleDeviceConnection(dev)}
-                          >
-                            {isDisconnected ? <RotateCcw size={12} /> : <Power size={12} />}
-                            <span>{isDisconnected ? "Reconnect" : "Disconnect"}</span>
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </>
+                  );
+                })
               )}
             </tbody>
           </table>

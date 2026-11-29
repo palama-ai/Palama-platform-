@@ -25,48 +25,12 @@ export async function GET() {
   return NextResponse.json({ keys: data || [] })
 }
 
-/** POST /api/keys { name } — create a key. The full key is shown ONCE. */
-export async function POST(request: Request) {
-  const supabase = await createClient()
-  const { data: { user }, error } = await supabase.auth.getUser()
-  if (error || !user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-  const access = await assertApprovedAccess(user.id, user)
-  if (!access.allowed) {
-    return NextResponse.json({ error: access.message, code: access.code }, { status: access.httpStatus })
-  }
-  let name = 'Default key'
-  try {
-    const body = await request.json()
-    if (typeof body?.name === 'string' && body.name.trim()) {
-      name = body.name.trim().slice(0, 60)
-    }
-  } catch {}
-
-  const { count: keyCount } = await supabase
-    .from('api_keys')
-    .select('id', { count: 'exact', head: true })
-    .eq('user_id', user.id)
-    .eq('revoked', false)
-  if ((keyCount ?? 0) >= 20) {
-    return NextResponse.json({ error: 'Maximum number of active API keys reached (20).' }, { status: 429 })
-  }
-
-  const { key, hash, prefix } = generateApiKey()
-  const { data, error: dbError } = await supabase
-    .from('api_keys')
-    .insert({ user_id: user.id, name, key_hash: hash, prefix })
-    .select('id, name, prefix, created_at')
-    .single()
-  if (dbError) {
-    const missing = /relation|table|schema/i.test(dbError.message)
-    return NextResponse.json(
-      { error: missing ? 'api_keys table missing. Run DEVELOPER_API_SQL.sql in Supabase.' : dbError.message },
-      { status: 500 }
-    )
-  }
-  return NextResponse.json({ key, record: data })
+/** POST /api/keys — disabled (Palama does not sell standalone API access). */
+export async function POST() {
+  return NextResponse.json(
+    { error: 'Standalone API keys are disabled. Connect directly via Palama Desktop.' },
+    { status: 403 }
+  )
 }
 
 /** DELETE /api/keys?id=... — revoke one of my keys. */
