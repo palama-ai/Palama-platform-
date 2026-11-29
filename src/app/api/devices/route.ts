@@ -64,17 +64,17 @@ export async function GET(request: Request) {
     const isMainBlocked = blockedDevices.some((b) => b.id === mainDeviceId)
     const isMainDisconnected = disconnectedDevices.includes(mainDeviceId)
 
-    // Build active agent devices list
+    // Only report the local agent node when the live local health check succeeds
     const activeDevices = []
 
-    if (!isMainBlocked) {
+    if (agentAlive && !isMainBlocked) {
       activeDevices.push({
         id: mainDeviceId,
-        name: `${os} PC (Palama Agent)`,
-        os: `${os} (64-bit)`,
-        runtime: 'Palama Desktop Core Engine',
-        status: isMainDisconnected ? 'Disconnected' : agentAlive ? 'Active' : 'Connected',
-        lastActive: formatDate(lastSignIn),
+        name: `${os} Desktop (Local Agent)`,
+        os: `${os}`,
+        runtime: 'Palama Desktop Core',
+        status: isMainDisconnected ? 'Disconnected' : 'Active',
+        lastActive: 'Live now',
         isCurrent: true,
         ip: '127.0.0.1',
       })

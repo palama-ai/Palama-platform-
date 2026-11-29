@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient, createAdminClient } from '@/utils/supabase/server'
 import { isAdminUser } from '@/lib/security'
+import { quotaPeriodUTC } from '@/lib/token-usage'
 
 export async function GET() {
   try {
@@ -15,61 +16,59 @@ export async function GET() {
 
     const adminSupabase = await createAdminClient()
 
-    // 1. Fetch real total registered users from Supabase Auth
+    // 1. Real registered users from Supabase Auth
     let totalUsers = 0
     try {
-      const { data: usersData, error: usersError } = await adminSupabase.auth.admin.listUsers()
-      if (!usersError && usersData && usersData.users) {
+      const { data: usersData, error: usersError } = await adminSupabase.auth.admin.listUsers({ perPage: 1000 })
+      if (!usersError && usersData?.users) {
         totalUsers = usersData.users.length
       }
     } catch (e) {
       console.warn('Admin listUsers warning:', e)
     }
 
-    // 2. Fetch real total computers & active running computers from 'machines' table
-    const { data: machines, error: machinesError } = await adminSupabase
-      .from('machines')
-      .select('*')
-
-    const totalComputers = machines ? machines.length : 0
-    const activeComputers = machines ? machines.filter((m: any) => m.status === 'ready' || m.status === 'running').length : 0
-
-    // If listUsers is restricted by DB policy, count unique user_ids from machines or active user
-    if (totalUsers === 0 && machines) {
-      const uniqueUsers = new Set(machines.map((m: any) => m.user_id).filter(Boolean))
-      totalUsers = Math.max(uniqueUsers.size, 1)
-    } else if (totalUsers === 0) {
-      totalUsers = 1
-    }
-
-    // 3. Real revenue & MRR (0 if no active paid subscriptions exist)
-    let totalRevenue = 0
-    let mrr = 0
+    // 2. Real registered machines (if any)
+    let totalComputers = 0
+    let activeComputers = 0
     try {
-      const { data: subs } = await adminSupabase.from('subscriptions').select('*').eq('status', 'active')
-      if (subs && subs.length > 0) {
-        totalRevenue = subs.reduce((acc: number, s: any) => acc + (s.amount || 0), 0)
-        mrr = subs.reduce((acc: number, s: any) => acc + (s.monthly_amount || 0), 0)
+      const { data: machines } = await adminSupabase.from('machines').select('id, status, user_id')
+      if (Array.isArray(machines)) {
+        totalComputers = machines.length
+        activeComputers = machines.filter((m: any) => m.status === 'ready' || m.status === 'running').length
+        if (totalUsers === 0) {
+          const uniqueUsers = new Set(machines.map((m: any) => m.user_id).filter(Boolean))
+          totalUsers = uniqueUsers.size
+        }
       }
-    } catch (e) {
-      totalRevenue = 0
-      mrr = 0
-    }
+    } catch {}
+
+    // 3. Real weekly token usage across all users
+    let weeklyTokens = 0
+    let weeklyRequests = 0
+    try {
+      const { week_start } = quotaPeriodUTC()
+      const { data: usageRows } = await adminSupabase
+        .from('token_usage')
+        .select('total_tokens')
+        .gte('created_at', week_start)
+        .limit(10000)
+      if (Array.isArray(usageRows)) {
+        weeklyRequests = usageRows.length
+        weeklyTokens = usageRows.reduce((acc: number, r: any) => acc + Math.max(0, Number(r.total_tokens) || 0), 0)
+      }
+    } catch {}
 
     return NextResponse.json({
       success: true,
       totalUsers,
       totalComputers,
       activeComputers,
-      totalRevenue,
-      mrr,
-      timestamp: new Date().toISOString()
+      weeklyTokens,
+      weeklyRequests,
+      timestamp: new Date().toISOString(),
     })
   } catch (error: any) {
     console.error('Failed to fetch real admin stats:', error)
-    return NextResponse.json(
-      { error: 'Failed to fetch admin stats' },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: 'Failed to fetch admin stats' }, { status: 500 })
   }
 }
