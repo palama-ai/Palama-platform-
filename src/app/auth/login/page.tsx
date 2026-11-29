@@ -209,7 +209,7 @@ function LoginPageContent() {
         <>
           <div>
             <h1 className="pa-title">Sign in to Palama</h1>
-            <p className="pa-sub">Access your desktop workspace, linked devices, and quota.</p>
+            <p className="pa-sub">Access your desktop workspace, linked devices, and keys.</p>
           </div>
 
           {error && <div className="pa-error">{error}</div>}

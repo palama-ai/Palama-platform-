@@ -17,24 +17,10 @@ import {
 import { createClient } from "@/utils/supabase/client";
 import { DashboardShell } from "./_components/DashboardShell";
 
-interface QuotaData {
-  total_quota: number;
-  used_tokens: number;
-  remaining_tokens: number;
-  used_percent: number | null;
-  remaining_percent: number | null;
-  is_exceeded: boolean;
-  unknown?: boolean;
-  week_start?: string;
-  resets_at: string;
-}
-
 interface AnalyticsPayload {
-  quota: QuotaData;
   totalCalls: number;
-  dailyDistribution: Array<{ day: string; tokens: number; calls: number }>;
-  hourlyDistribution: Array<{ hour: string; tokens: number; pct: number }>;
-  modelBreakdown: Array<{ name: string; tokens: number; calls: number; pct: number }>;
+  dailyDistribution: Array<{ day: string; calls: number }>;
+  modelBreakdown: Array<{ name: string; calls: number; pct: number }>;
 }
 
 interface DeviceItem {
@@ -55,13 +41,6 @@ interface ApiKeyItem {
   revoked: boolean;
   created_at: string;
 }
-
-const formatCompact = (num: number) => {
-  if (!num) return "0";
-  if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(2)}M`;
-  if (num >= 1_000) return `${(num / 1_000).toFixed(1)}K`;
-  return String(num);
-};
 
 const formatDateShort = (iso: string | null | undefined) => {
   if (!iso) return "Never";
@@ -94,13 +73,6 @@ export default function DashboardPage() {
   const [telemetryLoading, setTelemetryLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [hoveredDay, setHoveredDay] = useState<string | null>(null);
-
-  // Weekly Reset Live Countdown
-  const [resetCountdown, setResetCountdown] = useState({
-    days: 0,
-    hours: 0,
-    minutes: 0,
-  });
 
   // 1. Authenticate user + verify waitlist gate
   useEffect(() => {
@@ -153,7 +125,7 @@ export default function DashboardPage() {
     };
   }, [router, supabase]);
 
-  // 2. Load real analytics + devices + active API keys when approved
+  // 2. Load real request telemetry + devices + active keys when approved
   const loadDashboardTelemetry = useCallback(async () => {
     try {
       const [analyticsRes, devicesRes, keysRes] = await Promise.all([
@@ -162,8 +134,23 @@ export default function DashboardPage() {
         fetch("/api/keys", { cache: "no-store" }),
       ]);
       if (analyticsRes.ok) {
-        const aData = (await analyticsRes.json()) as AnalyticsPayload;
-        if (aData?.quota) setAnalytics(aData);
+        const aData = await analyticsRes.json();
+        setAnalytics({
+          totalCalls: Number(aData.totalCalls || 0),
+          dailyDistribution: Array.isArray(aData.dailyDistribution)
+            ? aData.dailyDistribution.map((d: any) => ({
+                day: String(d.day),
+                calls: Number(d.calls || 0),
+              }))
+            : [],
+          modelBreakdown: Array.isArray(aData.modelBreakdown)
+            ? aData.modelBreakdown.map((m: any) => ({
+                name: String(m.name),
+                calls: Number(m.calls || 0),
+                pct: Number(m.pct || 0),
+              }))
+            : [],
+        });
       }
       if (devicesRes.ok) {
         const dData = await devicesRes.json();
@@ -222,27 +209,6 @@ export default function DashboardPage() {
     };
   }, [waitlistState]);
 
-  // 3. Weekly Reset Countdown (Resets every Monday 00:00 UTC)
-  useEffect(() => {
-    function tick() {
-      const now = new Date();
-      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-      const sinceMonday = (d.getUTCDay() + 6) % 7;
-      d.setUTCDate(d.getUTCDate() - sinceMonday);
-      const nextReset = new Date(d.getTime() + 7 * 24 * 3600 * 1000);
-      const msLeft = Math.max(0, nextReset.getTime() - now.getTime());
-
-      const days = Math.floor(msLeft / (1000 * 60 * 60 * 24));
-      const hours = Math.floor((msLeft % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-      const minutes = Math.floor((msLeft % (1000 * 60 * 60)) / (1000 * 60));
-
-      setResetCountdown({ days, hours, minutes });
-    }
-    tick();
-    const interval = setInterval(tick, 1000);
-    return () => clearInterval(interval);
-  }, []);
-
   const handleToggleDeviceConnection = async (device: DeviceItem) => {
     const action = device.status === "Disconnected" ? "reconnect" : "disconnect";
     setBusyId(device.id);
@@ -289,7 +255,7 @@ export default function DashboardPage() {
     setExportingData(true);
     try {
       const res = await fetch("/api/account/export");
-      const data = res.ok ? await res.json() : { profile: user, devices, apiKeys, analytics };
+      const data = res.ok ? await res.json() : { profile: user, devices, apiKeys };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -633,24 +599,19 @@ export default function DashboardPage() {
     );
   }
 
-  const quota = analytics?.quota;
-  const usedTokens = quota?.used_tokens ?? 0;
-  const totalQuota = quota?.total_quota ?? 0;
-  const remainingTokens = quota?.remaining_tokens ?? 0;
-  const usedPct = quota?.used_percent ?? null;
-  const remainingPct = quota?.remaining_percent ?? null;
-  const isCriticalQuota = remainingPct !== null && remainingPct <= 10;
-
-  const dailyRows = analytics?.dailyDistribution || [
-    { day: "Mon", tokens: 0, calls: 0 },
-    { day: "Tue", tokens: 0, calls: 0 },
-    { day: "Wed", tokens: 0, calls: 0 },
-    { day: "Thu", tokens: 0, calls: 0 },
-    { day: "Fri", tokens: 0, calls: 0 },
-    { day: "Sat", tokens: 0, calls: 0 },
-    { day: "Sun", tokens: 0, calls: 0 },
-  ];
-  const maxDailyTokens = Math.max(...dailyRows.map((d) => d.tokens), 1);
+  const dailyRows =
+    analytics?.dailyDistribution && analytics.dailyDistribution.length > 0
+      ? analytics.dailyDistribution
+      : [
+          { day: "Mon", calls: 0 },
+          { day: "Tue", calls: 0 },
+          { day: "Wed", calls: 0 },
+          { day: "Thu", calls: 0 },
+          { day: "Fri", calls: 0 },
+          { day: "Sat", calls: 0 },
+          { day: "Sun", calls: 0 },
+        ];
+  const maxDailyCalls = Math.max(...dailyRows.map((d) => d.calls), 1);
   const desktopKeys = apiKeys.filter((k) => /desktop/i.test(k.name));
   const latestKey = desktopKeys[0] || apiKeys[0] || null;
 
@@ -780,7 +741,7 @@ export default function DashboardPage() {
           <div className="pd-eyebrow">Workspace Console · {user?.email}</div>
           <h1 className="pd-h1">Welcome back, {fullName || "Account"}</h1>
           <p className="pd-sub">
-            Live weekly compute pool, authorized desktop keys, and verified usage telemetry.
+            Manage your Palama Desktop pairing, active access keys, and weekly activity.
           </p>
         </div>
 
@@ -798,102 +759,78 @@ export default function DashboardPage() {
 
       {/* Main Architectural Bento Stage */}
       <div className="po-bento">
-        {/* Left: Compute Pool & 7-Day Telemetry */}
+        {/* Left: Weekly Activity & Request Telemetry */}
         <section className="po-hero-surface">
           <div>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 18 }}>
               <span style={{ fontSize: "0.72rem", fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: "#71717a" }}>
-                Weekly Compute Pool
+                Weekly Workspace Activity
               </span>
-              <span className={quota?.is_exceeded ? "pd-pill danger" : "pd-pill active"}>
-                {quota?.is_exceeded
-                  ? "Quota Exceeded"
-                  : quota?.unknown
-                    ? "Unavailable"
-                    : `Resets in ${resetCountdown.days}d ${resetCountdown.hours}h ${resetCountdown.minutes}m`}
+              <span className="pd-pill active">
+                {waitlistState?.isAdmin ? "Admin Access" : "Early Access Active"}
               </span>
             </div>
 
-            <div style={{ display: "flex", alignItems: "baseline", gap: 14, flexWrap: "wrap", marginBottom: 14 }}>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 14, flexWrap: "wrap", marginBottom: 20 }}>
               <span className="po-big-figure">
-                {!analytics ? "..." : quota?.unknown ? "N/A" : formatCompact(remainingTokens)}
+                {analytics ? analytics.totalCalls.toLocaleString() : "..."}
               </span>
               <span style={{ fontSize: "0.92rem", color: "#8b8b93" }}>
-                {!analytics
-                  ? "loading compute balance"
-                  : quota?.unknown
-                    ? "quota unavailable"
-                    : `tokens remaining of ${formatCompact(totalQuota)} (${remainingPct ?? 100}%)`}
+                {analytics ? "requests completed this week" : "loading activity logs"}
               </span>
-            </div>
-
-            {/* Clean Utilization Bar */}
-            <div
-              style={{
-                height: 6,
-                borderRadius: 9999,
-                background: "rgba(255, 255, 255, 0.08)",
-                overflow: "hidden",
-                marginBottom: 22,
-              }}
-            >
-              <div
-                style={{
-                  height: "100%",
-                  width: `${Math.min(100, Math.max(0, usedPct ?? 0))}%`,
-                  borderRadius: 9999,
-                  background: isCriticalQuota || quota?.is_exceeded ? "#fca5a5" : "#ffffff",
-                  transition: "width 0.35s ease",
-                }}
-              />
             </div>
 
             {/* 3 Architectural Inline Metrics */}
             <div className="po-submetrics">
-              <div className="po-submetric">
-                <div style={{ fontSize: "0.74rem", color: "#71717a", marginBottom: 4 }}>Used this week</div>
-                <div style={{ fontSize: "1.22rem", fontWeight: 600, color: "#ffffff", letterSpacing: "-0.03em" }}>
-                  {analytics ? formatCompact(usedTokens) : "..."}
-                </div>
-              </div>
-              <div className="po-submetric">
-                <div style={{ fontSize: "0.74rem", color: "#71717a", marginBottom: 4 }}>Weekly requests</div>
-                <div style={{ fontSize: "1.22rem", fontWeight: 600, color: "#ffffff", letterSpacing: "-0.03em" }}>
-                  {analytics ? analytics.totalCalls.toLocaleString() : "..."}
-                </div>
-              </div>
               <div className="po-submetric">
                 <div style={{ fontSize: "0.74rem", color: "#71717a", marginBottom: 4 }}>Active keys</div>
                 <div style={{ fontSize: "1.22rem", fontWeight: 600, color: "#ffffff", letterSpacing: "-0.03em" }}>
                   {telemetryLoading ? "..." : apiKeys.length}
                 </div>
               </div>
+              <div className="po-submetric">
+                <div style={{ fontSize: "0.74rem", color: "#71717a", marginBottom: 4 }}>Models used</div>
+                <div style={{ fontSize: "1.22rem", fontWeight: 600, color: "#ffffff", letterSpacing: "-0.03em" }}>
+                  {analytics ? analytics.modelBreakdown.length : "..."}
+                </div>
+              </div>
+              <div className="po-submetric">
+                <div style={{ fontSize: "0.74rem", color: "#71717a", marginBottom: 4 }}>Registered nodes</div>
+                <div style={{ fontSize: "1.22rem", fontWeight: 600, color: "#ffffff", letterSpacing: "-0.03em" }}>
+                  {telemetryLoading ? "..." : devices.length}
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* 7-Day Telemetry Stage */}
+          {/* 7-Day Request Telemetry */}
           <div>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6, gap: 10, flexWrap: "wrap" }}>
               <div>
-                <div style={{ fontSize: "0.94rem", fontWeight: 600, color: "#ffffff" }}>Daily Activity (UTC)</div>
+                <div style={{ fontSize: "0.94rem", fontWeight: 600, color: "#ffffff" }}>Daily Requests (UTC)</div>
                 <div style={{ fontSize: "0.78rem", color: "#71717a" }}>
                   {analytics && analytics.totalCalls === 0
-                    ? "Run tasks from Palama Desktop to populate daily request bars."
-                    : "Monday through Sunday verified token stream"}
+                    ? "Run tasks in Palama Desktop to stream daily activity."
+                    : "Monday through Sunday verified request activity"}
                 </div>
               </div>
-              <Link href="/dashboard/tokens" className="pd-btn-ghost" style={{ height: 32, padding: "0 12px", fontSize: "0.76rem" }}>
-                <span>Full Analytics</span>
-                <ArrowUpRight size={13} />
-              </Link>
+              <button
+                type="button"
+                className="pd-btn-ghost"
+                style={{ height: 32, padding: "0 12px", fontSize: "0.76rem" }}
+                onClick={loadDashboardTelemetry}
+              >
+                <RefreshCw size={12} />
+                <span>Refresh</span>
+              </button>
             </div>
 
             <div className="po-bars-stage">
               <div className="po-gridline" style={{ top: 28 }} />
               <div className="po-gridline" style={{ top: 76 }} />
               {dailyRows.map((d) => {
-                const barH = d.tokens > 0 ? Math.max(10, Math.round((d.tokens / maxDailyTokens) * 100)) : 4;
-                const isPeak = d.tokens === maxDailyTokens && d.tokens > 0;
+                const barH = d.calls > 0 ? Math.max(10, Math.round((d.calls / maxDailyCalls) * 100)) : 4;
+                const isPeak = d.calls === maxDailyCalls && d.calls > 0;
                 const isHover = hoveredDay === d.day;
                 return (
                   <div
@@ -918,7 +855,7 @@ export default function DashboardPage() {
                           zIndex: 6,
                         }}
                       >
-                        {formatCompact(d.tokens)} · {d.calls} req
+                        {d.calls} {d.calls === 1 ? "request" : "requests"}
                       </div>
                     )}
                     <div className="po-bar-track">
@@ -928,7 +865,7 @@ export default function DashboardPage() {
                           height: `${barH}%`,
                           borderRadius: 5,
                           background:
-                            d.tokens === 0
+                            d.calls === 0
                               ? "rgba(255,255,255,0.08)"
                               : isPeak || isHover
                                 ? "#ffffff"
@@ -997,7 +934,7 @@ export default function DashboardPage() {
                       ? "Loading authorization status..."
                       : latestKey
                         ? `Key ${latestKey.prefix}... · Last used ${formatDateShort(latestKey.last_used_at)}`
-                        : "Connect via /auth/desktop to issue an access token"}
+                        : "Connect via /auth/desktop to issue an access key"}
                   </div>
                 </div>
               </div>
@@ -1025,7 +962,7 @@ export default function DashboardPage() {
 
             {!analytics || analytics.modelBreakdown.length === 0 ? (
               <div style={{ fontSize: "0.82rem", color: "#71717a", lineHeight: 1.55 }}>
-                No model requests recorded since Monday 00:00 UTC. Token usage by model appears automatically after your first agent task.
+                No model requests recorded since Monday 00:00 UTC. Active models appear here once you run a task in Palama Desktop.
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -1036,7 +973,7 @@ export default function DashboardPage() {
                         {m.name}
                       </span>
                       <span style={{ color: "#a1a1aa", fontVariantNumeric: "tabular-nums" }}>
-                        {formatCompact(m.tokens)} ({m.pct}%)
+                        {m.calls} req ({m.pct}%)
                       </span>
                     </div>
                     <div style={{ height: 5, borderRadius: 9999, background: "rgba(255,255,255,0.07)", overflow: "hidden" }}>

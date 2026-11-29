@@ -91,7 +91,6 @@ export default async function AdminPage() {
               {[
                 { href: "/dashboard", label: "Overview", active: false },
                 { href: "/dashboard/devices", label: "Devices & Keys", active: false },
-                { href: "/dashboard/tokens", label: "Tokens", active: false },
                 { href: "/admin", label: "Admin", active: true },
               ].map((tab) => (
                 <Link

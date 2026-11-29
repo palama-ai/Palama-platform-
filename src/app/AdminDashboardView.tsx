@@ -45,16 +45,8 @@ interface AdminStats {
   totalUsers: number;
   totalComputers: number;
   activeComputers: number;
-  weeklyTokens: number;
   weeklyRequests: number;
 }
-
-const formatCompact = (num: number) => {
-  if (!num) return "0";
-  if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(2)}M`;
-  if (num >= 1_000) return `${(num / 1_000).toFixed(1)}K`;
-  return String(num);
-};
 
 export default function AdminDashboardView() {
   const [stats, setStats] = useState<AdminStats | null>(null);
@@ -89,7 +81,6 @@ export default function AdminDashboardView() {
           totalUsers: data.totalUsers ?? 0,
           totalComputers: data.totalComputers ?? 0,
           activeComputers: data.activeComputers ?? 0,
-          weeklyTokens: data.weeklyTokens ?? 0,
           weeklyRequests: data.weeklyRequests ?? 0,
         });
       }
@@ -478,16 +469,14 @@ export default function AdminDashboardView() {
               color: "#8b8b93",
             }}
           >
-            <span>Weekly Usage</span>
+            <span>Weekly Requests</span>
             <Activity size={14} />
           </div>
           <div style={{ fontSize: "1.85rem", fontWeight: 600, letterSpacing: "-0.04em", color: "#ffffff" }}>
-            {loadingStats || !stats ? "..." : formatCompact(stats.weeklyTokens)}
+            {loadingStats || !stats ? "..." : stats.weeklyRequests.toLocaleString()}
           </div>
           <div style={{ fontSize: "0.76rem", color: "#71717a" }}>
-            {loadingStats || !stats
-              ? "Aggregating usage logs..."
-              : `${stats.weeklyRequests.toLocaleString()} requests since Mon UTC`}
+            Logged requests since Mon UTC
           </div>
         </div>
 

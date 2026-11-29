@@ -374,25 +374,7 @@ export function Navigation() {
                         }}
                       >
                         <Laptop size={15} style={{ color: "#9ca3af" }} />
-                        <span>Devices</span>
-                      </Link>
-                      <Link
-                        href="/dashboard/tokens"
-                        onClick={() => setAccountMenuOpen(false)}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 10,
-                          padding: "9px 12px",
-                          borderRadius: 8,
-                          color: "rgba(255,255,255,0.88)",
-                          textDecoration: "none",
-                          fontSize: "0.88rem",
-                          fontWeight: 500,
-                        }}
-                      >
-                        <Cpu size={15} style={{ color: "#9ca3af" }} />
-                        <span>Tokens & Quota</span>
+                        <span>Devices &amp; Keys</span>
                       </Link>
                       <div style={{ height: 1, background: "rgba(255,255,255,0.08)", margin: "4px 6px" }} />
                       <button

@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 
-export type DashboardTab = "overview" | "devices" | "tokens";
+export type DashboardTab = "overview" | "devices";
 
 interface DashboardShellProps {
   active: DashboardTab;
@@ -607,9 +607,6 @@ export function DashboardShell({
               <Link href="/dashboard/devices" className={`pc-tab ${active === "devices" ? "active" : ""}`}>
                 Devices &amp; Keys
               </Link>
-              <Link href="/dashboard/tokens" className={`pc-tab ${active === "tokens" ? "active" : ""}`}>
-                Tokens
-              </Link>
               {isAdmin && (
                 <Link href="/admin" className="pc-tab">
                   <ShieldCheck size={13} />
@@ -643,9 +640,6 @@ export function DashboardShell({
         </Link>
         <Link href="/dashboard/devices" className={`pc-tab ${active === "devices" ? "active" : ""}`}>
           Devices &amp; Keys
-        </Link>
-        <Link href="/dashboard/tokens" className={`pc-tab ${active === "tokens" ? "active" : ""}`}>
-          Tokens
         </Link>
         {isAdmin && (
           <Link href="/admin" className="pc-tab">
