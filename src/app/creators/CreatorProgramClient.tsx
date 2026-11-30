@@ -81,7 +81,6 @@ export default function CreatorProgramClient() {
   const [contentPlan, setContentPlan] = useState("");
   const [submitState, setSubmitState] = useState<"idle" | "sending" | "done" | "error">("idle");
   const [submitMsg, setSubmitMsg] = useState("");
-  const [assignedSlug, setAssignedSlug] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -137,7 +136,6 @@ export default function CreatorProgramClient() {
         ok?: boolean;
         error?: string;
         message?: string;
-        referralSlug?: string;
       };
 
       if (!res.ok || !json.ok) {
@@ -146,7 +144,6 @@ export default function CreatorProgramClient() {
         return;
       }
 
-      setAssignedSlug(json.referralSlug || "creator");
       setSubmitMsg(json.message || "Application received. Our team will review your channel shortly.");
       setSubmitState("done");
     } catch {
@@ -832,11 +829,7 @@ export default function CreatorProgramClient() {
                   <div style={{ fontSize: "1.2rem", fontWeight: 700, color: "#ffffff", marginBottom: 6 }}>
                     Application submitted
                   </div>
-                  <p style={{ fontSize: "0.88rem", color: "#a1a1aa", margin: "0 0 14px" }}>{submitMsg}</p>
-                  <div style={{ fontSize: "0.84rem", color: "#e4e4e7", marginBottom: 16 }}>
-                    Reserved link preview:{" "}
-                    <code style={{ color: "#ff6b2b", fontWeight: 600 }}>palama.app/?ref={assignedSlug}</code>
-                  </div>
+                  <p style={{ fontSize: "0.88rem", color: "#a1a1aa", margin: "0 0 16px" }}>{submitMsg}</p>
                   <button
                     type="button"
                     onClick={() => setSubmitState("idle")}
