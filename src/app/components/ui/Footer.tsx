@@ -27,6 +27,7 @@ const footerColumns: {
     title: "Company",
     links: [
       { label: "About Palama", href: "/company/about" },
+      { label: "Creator Program", href: "/creators" },
       { label: "Company Overview", href: "/company" },
       { label: "Newsroom", href: "/news" },
     ]
@@ -100,7 +101,14 @@ export default function Footer() {
                         onMouseEnter={(e) => (e.currentTarget.style.color = "#fff")}
                         onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(255,255,255,0.62)")}
                       >
-                        {link.label}
+                        {link.href === "/creators" && link.label === "Creator Program" ? (
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                            <span>Creator</span>
+                            <span style={{ color: "#ff6b2b", fontWeight: 600 }}>Program</span>
+                          </span>
+                        ) : (
+                          link.label
+                        )}
                       </Link>
                     )}
                   </li>

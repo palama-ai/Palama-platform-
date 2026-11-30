@@ -38,9 +38,9 @@ export async function proxy(request: NextRequest) {
     if (request.method === 'OPTIONS') {
       return new NextResponse(null, { status: 204, headers: corsHeaders(request) })
     }
-    // Public read-only API endpoints should stay fast & edge-cacheable without
-    // making an external Supabase auth check per request.
-    if (request.method === 'GET' && PUBLIC_READ_APIS.has(pathname)) {
+    // Public read-only API endpoints and public creator applications stay fast
+    // without making an external Supabase session check per request.
+    if ((request.method === 'GET' && PUBLIC_READ_APIS.has(pathname)) || (request.method === 'POST' && pathname === '/api/creators/apply')) {
       const res = NextResponse.next()
       const headers = corsHeaders(request)
       for (const [k, v] of Object.entries(headers)) res.headers.set(k, v)
@@ -57,7 +57,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   /*
-   * Keep public marketing pages (/, /news, /products, /use-cases, /company,
+   * Keep public marketing pages (/, /creators, /news, /products, /use-cases, /company,
    * /download, /developers, /legal, /support, etc.) completely off middleware so
    * they serve directly from the static edge CDN under heavy traffic spikes.
    */
