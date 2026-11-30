@@ -117,43 +117,106 @@ export async function POST(request: Request) {
 
   try {
     const admin = await createAdminClient()
-    const { data, error } = await admin
-      .from('creator_applications')
-      .upsert(
-        {
-          full_name: fullName,
-          email,
-          category,
-          primary_platform: primaryPlatform,
-          channel_url: channelUrl,
-          audience_size: audienceSize,
-          content_plan: contentPlan,
-          referral_slug: referralSlug,
-          pilot_cohort: 'global-en',
-          collaboration_model: 'pro_affiliate',
-          status: 'pending',
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'email' }
-      )
-      .select('id, referral_slug, status')
-      .maybeSingle()
-
-    if (!error) {
-      return NextResponse.json({
-        ok: true,
-        id: data?.id ?? null,
-        referralSlug: data?.referral_slug || referralSlug,
-        message: "Application received. We'll review your channel and send your Palama Pro & referral details shortly.",
-      })
+    const nowIso = new Date().toISOString()
+    const payload = {
+      full_name: fullName,
+      email,
+      category,
+      primary_platform: primaryPlatform,
+      channel_url: channelUrl,
+      audience_size: audienceSize,
+      content_plan: contentPlan,
+      referral_slug: referralSlug,
+      pilot_cohort: 'global-en',
+      collaboration_model: 'pro_affiliate',
+      status: 'pending',
+      updated_at: nowIso,
     }
 
-    // Graceful fallback if creator_applications migration hasn't been applied yet in Supabase
-    const missingTable =
-      error.code === '42P01' ||
-      /creator_applications/i.test(error.message || '')
+    const { data: existing, error: selErr } = await admin
+      .from('creator_applications')
+      .select('id, referral_slug')
+      .ilike('email', email)
+      .limit(1)
+      .maybeSingle()
 
-    if (missingTable) {
+    const isMissingTable = (err: { code?: string; message?: string } | null | undefined) =>
+      Boolean(
+        err &&
+          (err.code === '42P01' ||
+            err.code === 'PGRST205' ||
+            /could not find the table|does not exist|schema cache/i.test(err.message || ''))
+      )
+
+    if (!selErr) {
+      if (existing?.id) {
+        const { data: updated, error: updErr } = await admin
+          .from('creator_applications')
+          .update({
+            full_name: fullName,
+            category,
+            primary_platform: primaryPlatform,
+            channel_url: channelUrl,
+            audience_size: audienceSize,
+            content_plan: contentPlan,
+            updated_at: nowIso,
+          })
+          .eq('id', existing.id)
+          .select('id, referral_slug, status')
+          .maybeSingle()
+
+        if (!updErr) {
+          return NextResponse.json({
+            ok: true,
+            id: updated?.id ?? existing.id,
+            referralSlug: updated?.referral_slug || existing.referral_slug || referralSlug,
+            message: "Application updated. We'll review your channel and send your Palama Pro & referral details shortly.",
+          })
+        }
+        console.error('Creator application update error:', updErr.code, updErr.message)
+      } else {
+        const { data: inserted, error: insErr } = await admin
+          .from('creator_applications')
+          .insert(payload)
+          .select('id, referral_slug, status')
+          .maybeSingle()
+
+        if (!insErr) {
+          return NextResponse.json({
+            ok: true,
+            id: inserted?.id ?? null,
+            referralSlug: inserted?.referral_slug || referralSlug,
+            message: "Application received. We'll review your channel and send your Palama Pro & referral details shortly.",
+          })
+        }
+
+        if (insErr.code === '23505') {
+          const { data: retried } = await admin
+            .from('creator_applications')
+            .update({
+              full_name: fullName,
+              category,
+              primary_platform: primaryPlatform,
+              channel_url: channelUrl,
+              audience_size: audienceSize,
+              content_plan: contentPlan,
+              updated_at: nowIso,
+            })
+            .ilike('email', email)
+            .select('id, referral_slug, status')
+            .maybeSingle()
+
+          return NextResponse.json({
+            ok: true,
+            id: retried?.id ?? null,
+            referralSlug: retried?.referral_slug || referralSlug,
+            message: "Application received. We'll review your channel and send your Palama Pro & referral details shortly.",
+          })
+        }
+
+        console.error('Creator application insert error:', insErr.code, insErr.message)
+      }
+    } else if (isMissingTable(selErr)) {
       const { error: wlErr } = await admin
         .from('waitlist')
         .insert({ email, platform: `creator:${category}` })
@@ -166,9 +229,11 @@ export async function POST(request: Request) {
           message: "Application received. Our team will reach out with your Pro setup & referral link.",
         })
       }
+      console.error('Creator application waitlist fallback error:', wlErr.code, wlErr.message)
+    } else {
+      console.error('Creator application select error:', selErr.code, selErr.message)
     }
 
-    console.error('Creator application storage error:', error.message)
     return NextResponse.json(
       { error: 'Could not save your application right now. Please try again shortly.' },
       { status: 500 }

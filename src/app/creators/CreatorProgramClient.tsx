@@ -325,6 +325,9 @@ export default function CreatorProgramClient() {
           gap: 36px;
           align-items: center;
         }
+        .cr-apply-box > div {
+          min-width: 0;
+        }
         .cr-input, .cr-select, .cr-textarea {
           width: 100%;
           background: rgba(255,255,255,0.045);
@@ -335,6 +338,18 @@ export default function CreatorProgramClient() {
           font-size: 0.9rem;
           font-family: inherit;
           outline: none;
+          color-scheme: dark;
+        }
+        .cr-input:-webkit-autofill,
+        .cr-input:-webkit-autofill:hover,
+        .cr-input:-webkit-autofill:focus,
+        .cr-select:-webkit-autofill,
+        .cr-textarea:-webkit-autofill {
+          -webkit-box-shadow: 0 0 0 1000px #121216 inset !important;
+          -webkit-text-fill-color: #ffffff !important;
+          caret-color: #ffffff;
+          border-color: rgba(255,255,255,0.22);
+          transition: background-color 5000s ease-in-out 0s;
         }
         .cr-input:focus, .cr-select:focus, .cr-textarea:focus {
           border-color: #ff6b2b;
