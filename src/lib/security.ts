@@ -66,6 +66,7 @@ export function isAllowedOAuthRedirectUri(rawUri: string): boolean {
   try {
     const u = new URL(raw)
     if (u.protocol === 'palama:') return u.hostname === 'auth' || u.hostname === 'oauth' || u.hostname === 'callback'
+    if (u.protocol === 'palama-browser:') return u.hostname === 'auth' || u.hostname === 'oauth' || u.hostname === 'callback'
     if (u.protocol === 'http:') {
       return u.hostname === '127.0.0.1' || u.hostname === 'localhost'
     }

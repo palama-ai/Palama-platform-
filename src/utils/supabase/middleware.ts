@@ -98,10 +98,11 @@ export async function updateSession(request: NextRequest) {
   }
 
   // If user is logged in, prevent accessing login/signup auth pages (redirect to dashboard).
-  // Exception: /auth/desktop, /auth/callback, and /auth/verify must stay reachable.
+  // Exception: /auth/desktop, /auth/browser, /auth/callback, and /auth/verify must stay reachable.
   if (
     pathname.startsWith('/auth') &&
     !pathname.startsWith('/auth/desktop') &&
+    !pathname.startsWith('/auth/browser') &&
     !pathname.startsWith('/auth/callback') &&
     !pathname.startsWith('/auth/verify') &&
     user
