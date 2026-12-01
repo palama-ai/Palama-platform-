@@ -28,8 +28,14 @@ export function GoogleMark({ size = 18 }: { size?: number }) {
 
 export function AuthSplitShell({
   children,
+  quote = "One quiet co-worker for everything you build.",
+  caption = "Operate your browser, terminal, files, and Windows apps from a single calm workspace.",
+  backgroundImage = "/download-hero-bg.webp",
 }: {
   children: React.ReactNode;
+  quote?: string;
+  caption?: string;
+  backgroundImage?: string;
 }) {
   return (
     <div className="pa-shell">
@@ -351,7 +357,7 @@ export function AuthSplitShell({
       `}</style>
 
       <div className="pa-bg" aria-hidden="true">
-        <img src="/download-hero-bg.webp" alt="" loading="eager" fetchPriority="high" />
+        <img src={backgroundImage} alt="" loading="eager" fetchPriority="high" />
       </div>
 
       <Link href="/" className="pa-brand">
@@ -371,10 +377,10 @@ export function AuthSplitShell({
         <div className="pa-visual-copy">
           <div className="pa-rule" />
           <h2 className="pa-quote">
-            One quiet co-worker for everything you build.
+            {quote}
           </h2>
           <p className="pa-caption">
-            Operate your browser, terminal, files, and Windows apps from a single calm workspace.
+            {caption}
           </p>
         </div>
       </aside>
