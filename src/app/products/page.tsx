@@ -8,14 +8,25 @@ const products = [
     name: "Palama Co-Worker",
     href: MICROSOFT_STORE_URL,
     external: true,
+    accent: "default",
     desc: "Your AI desktop assistant for Windows. It operates your computer directly across files, terminal, browser, and apps from one prompt.",
     tag: "Microsoft Store",
     cta: "Download from Microsoft Store",
   },
   {
+    name: "Palama Browser",
+    href: "/browser",
+    external: false,
+    accent: "sky",
+    desc: "Native Chromium browser with an embedded AI Assistant drawer, structured comparison tables, inline Co-Worker connectors, and shared quota.",
+    tag: "Windows Preview",
+    cta: "Explore Palama Browser",
+  },
+  {
     name: "Workspace & Account",
     href: "/dashboard",
     external: false,
+    accent: "default",
     desc: "Verify your account, link desktop devices, track weekly usage, and configure your early access profile.",
     tag: "Account Console",
     cta: "Open Dashboard",
@@ -39,17 +50,25 @@ export default function ProductsPage() {
         </motion.div>
       </section>
 
-      <section style={{ maxWidth: 880, margin: "0 auto", padding: "0 20px 96px" }}>
-        <div className="r-grid-2">
+      <section style={{ maxWidth: 1080, margin: "0 auto", padding: "0 20px 96px" }}>
+        <div className="r-grid-3">
         {products.map((p, i) => (
           <motion.div
             key={p.name}
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.08 * i }}
-            style={{ background: "#111", border: "1px solid rgba(255,255,255,0.09)", borderRadius: 18, padding: "32px 26px", display: "flex", flexDirection: "column", gap: 12 }}
+            style={{
+              background: "#111",
+              border: "1px solid rgba(255,255,255,0.09)",
+              borderRadius: 18,
+              padding: "32px 26px",
+              display: "flex",
+              flexDirection: "column",
+              gap: 12,
+            }}
           >
-            <span style={{ fontSize: "0.72rem", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: "#a1a1aa" }}>
+            <span style={{ fontSize: "0.72rem", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: p.accent === "sky" ? "#38bdf8" : "#a1a1aa" }}>
               {p.tag}
             </span>
             <h2 style={{ fontSize: "1.5rem", fontWeight: 700, margin: 0, color: "#fff" }}>{p.name}</h2>

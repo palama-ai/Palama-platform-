@@ -3,6 +3,7 @@
 import React from "react";
 
 export const MICROSOFT_STORE_URL = "https://apps.microsoft.com/detail/9PM0544GVWM6";
+export const PALAMA_BROWSER_STORE_URL = "https://apps.microsoft.com/detail/9p7zl6gg3t5d?hl=en-US&gl=MA";
 
 type BadgeSize = "sm" | "md" | "lg";
 
@@ -13,11 +14,15 @@ const SIZE_MAP: Record<BadgeSize, { height: number; padX: number; icon: number; 
 };
 
 export function MicrosoftStoreBadge({
+  href = MICROSOFT_STORE_URL,
+  ariaLabel = "Get it from Microsoft",
   size = "md",
   fullWidth = false,
   className = "",
   style,
 }: {
+  href?: string;
+  ariaLabel?: string;
   size?: BadgeSize;
   fullWidth?: boolean;
   className?: string;
@@ -27,10 +32,10 @@ export function MicrosoftStoreBadge({
 
   return (
     <a
-      href={MICROSOFT_STORE_URL}
+      href={href}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label="Get it from Microsoft"
+      aria-label={ariaLabel}
       className={`ms-store-badge ${className}`}
       style={{
         display: "inline-flex",

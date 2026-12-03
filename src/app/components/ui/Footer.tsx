@@ -10,6 +10,7 @@ const footerColumns: {
     title: "Products",
     links: [
       { label: "Palama Co-Worker", href: "/download" },
+      { label: "Palama Browser", href: "/browser" },
       { label: "Products Overview", href: "/products" },
     ]
   },

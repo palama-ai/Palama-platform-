@@ -148,12 +148,14 @@ const navStructure: NavItem[] = [
       title: "Explore Products",
       links: [
         { label: "Palama Co-Worker", href: "/download" },
+        { label: "Palama Browser", href: "/browser" },
       ]
     },
     subGroup: {
       title: "Get Started",
       links: [
         { label: "Download the App", href: "/download" },
+        { label: "Products Overview", href: "/products" },
       ]
     }
   },
@@ -288,6 +290,7 @@ export function Navigation() {
   const getLogoSuffix = () => {
     if (!pathname || pathname === "/") return "";
     if (pathname.startsWith("/products")) return "Products";
+    if (pathname.startsWith("/browser")) return "Browser";
     if (pathname.startsWith("/platform")) return "Platform";
     if (pathname.startsWith("/use-cases")) return "Use Cases";
     if (pathname.startsWith("/developers")) return "Developers";
