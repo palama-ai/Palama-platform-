@@ -288,7 +288,8 @@ export function Navigation() {
   };
 
   const getLogoSuffix = () => {
-    if (!pathname || pathname === "/") return "";
+    if (!pathname || pathname === "/") return "LAB";
+    if (pathname.startsWith("/download")) return "co-worker";
     if (pathname.startsWith("/products")) return "Products";
     if (pathname.startsWith("/browser")) return "Browser";
     if (pathname.startsWith("/platform")) return "Platform";
@@ -347,8 +348,31 @@ export function Navigation() {
               }}
             >
               <img src={isLightHeroNav ? "/logo-light.png" : "/logo.png"} alt="Palama" width={28} height={28} style={{ objectFit: "contain", display: "block", flexShrink: 0 }} />
-              <span className="nav-brand-wordmark" style={{ fontWeight: 600, letterSpacing: "-0.02em", fontSize: "clamp(1.02rem, 3vw, 1.2rem)", whiteSpace: "nowrap" }}>
-                PALAMA{logoSuffix && <span style={{ fontWeight: 400, marginLeft: 7, color: isLightHeroNav ? "rgba(13,13,16,0.65)" : "rgba(255,255,255,0.7)" }}>{logoSuffix}</span>}
+              <span
+                className="nav-brand-wordmark"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "baseline",
+                  gap: 6,
+                  fontWeight: 600,
+                  letterSpacing: "-0.02em",
+                  fontSize: "clamp(1.02rem, 3vw, 1.2rem)",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                <span>PALAMA</span>
+                {logoSuffix && (
+                  <span
+                    style={{
+                      fontSize: logoSuffix === "LAB" ? "0.68em" : logoSuffix === "co-worker" ? "0.78em" : undefined,
+                      fontWeight: logoSuffix === "LAB" ? 500 : 400,
+                      letterSpacing: logoSuffix === "LAB" ? "0.06em" : "-0.01em",
+                      color: isLightHeroNav ? "rgba(13,13,16,0.62)" : "rgba(255,255,255,0.68)",
+                    }}
+                  >
+                    {logoSuffix}
+                  </span>
+                )}
               </span>
             </Link>
 
