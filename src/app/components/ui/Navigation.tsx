@@ -297,6 +297,7 @@ export function Navigation() {
     if (pathname.startsWith("/developers")) return "Developers";
     if (pathname.startsWith("/creators")) return "Creators";
     if (pathname.startsWith("/company")) return "Company";
+    if (pathname.startsWith("/contact")) return "Advisor";
     if (pathname.startsWith("/news")) return "News";
     return "";
   };
