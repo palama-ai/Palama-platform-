@@ -38,9 +38,15 @@ export async function proxy(request: NextRequest) {
     if (request.method === 'OPTIONS') {
       return new NextResponse(null, { status: 204, headers: corsHeaders(request) })
     }
-    // Public read-only API endpoints and public creator applications stay fast
+    // Public read-only API endpoints, contact voice session/handoff, and creator applications stay fast
     // without making an external Supabase session check per request.
-    if ((request.method === 'GET' && PUBLIC_READ_APIS.has(pathname)) || (request.method === 'POST' && pathname === '/api/creators/apply')) {
+    if (
+      (request.method === 'GET' && PUBLIC_READ_APIS.has(pathname)) ||
+      (request.method === 'POST' &&
+        (pathname === '/api/creators/apply' ||
+          pathname === '/api/contact/voice-session' ||
+          pathname === '/api/contact/handoff'))
+    ) {
       const res = NextResponse.next()
       const headers = corsHeaders(request)
       for (const [k, v] of Object.entries(headers)) res.headers.set(k, v)

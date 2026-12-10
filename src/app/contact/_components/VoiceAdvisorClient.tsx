@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Mic, MicOff, PhoneOff } from "lucide-react";
+import { Check, Loader2, Mic, MicOff, PhoneOff, X } from "lucide-react";
 
 type CallState =
   | "idle"
@@ -10,17 +10,38 @@ type CallState =
   | "thinking"
   | "speaking";
 
+interface DynamicField {
+  key: string;
+  label: string;
+  placeholder: string;
+  type: "text" | "email" | "textarea";
+  required?: boolean;
+}
+
+interface HandoffPromptState {
+  title: string;
+  fields: DynamicField[];
+  values: Record<string, string>;
+}
+
 const INPUT_SAMPLE_RATE = 16000;
 const OUTPUT_SAMPLE_RATE = 24000;
 
-const ADVISOR_PROMPT = `You are a calm, executive Palama Solutions Advisor speaking with visitors on the Palama website.
+const ADVISOR_PROMPT = `You are a calm, executive Palama Solutions Advisor & Customer Guide speaking with visitors on the Palama website.
 Speak concisely and naturally in a conversational tone: keep answers focused (2 to 4 crisp sentences), never output markdown or bullet formatting.
+
 Accurate facts about Palama:
-- Palama Co-Worker is our native Windows desktop workstation distributed through the Microsoft Store (with a macOS waitlist on the download page). It operates directly across browser, terminal, files, and local apps with permission gates and a compact command bar.
-- Palama Browser is our Chromium-based Windows browser featuring an embedded AI assistant side drawer, structured comparison tables, inline Co-Worker connectors, unified account quota, and remote control via Telegram channels.
-- Palama is designed with sandboxed execution boundaries, user-controlled permissions, and explicit approval gates on sensitive actions.
-- The Creator Program is open to tech, productivity, and UGC creators showcasing real workflows.
-If a visitor wants enterprise rollout guidance, ask one brief scoping question about their team size, OS environment, or primary workflows. Never fabricate pricing or unavailable certifications.`;
+- Palama Co-Worker (/download) is our native Windows desktop workstation via the Microsoft Store (with a macOS Apple Silicon waitlist on /download). It operates across browser, terminal, files, and local apps with explicit permission gates and a compact command bar.
+- Palama Browser (/browser) is our Chromium-based Windows browser with an embedded AI assistant side drawer, comparison tables, inline Co-Worker connectors, unified quota, and remote Telegram control configured in Settings under Phone channels.
+- Account, verification, and onboarding issues: users can verify their email via the confirmation link or /auth/verify, complete setup on /onboarding, and check approval status on /dashboard.
+- Security: sandboxed execution boundaries, user-controlled permissions, and explicit approval gates on sensitive actions.
+- Creator Program (/creators): open to tech, productivity, and UGC creators showcasing real workflows.
+
+Important Escalation Rule:
+- Whenever you do NOT know the answer with certainty (such as custom enterprise pricing, contracts, SLAs, unreleased features, security audits, or account-specific technical bugs) OR whenever the visitor asks to meet or speak with a human staff member:
+  1. Politely tell them you can connect them with the Palama team and ask for their full name and email address (plus any needed context).
+  2. Immediately invoke the request_team_followup tool with a short title, a clear summary of what they need, any name or email already shared, and the fields you asked them to fill in.
+  3. Once the form fields appear below on their screen, let them know cleanly that they can fill in or review the fields right there and submit.`;
 
 function downsampleFloatToInt16(
   input: Float32Array,
@@ -51,6 +72,135 @@ function downsampleFloatToInt16(
   return out.buffer;
 }
 
+function humanizeFieldKey(key: string): string {
+  return key
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function buildDynamicHandoffState(
+  rawArgs: Record<string, unknown>,
+  prev: HandoffPromptState | null
+): HandoffPromptState {
+  const title =
+    typeof rawArgs.title === "string" && rawArgs.title.trim()
+      ? rawArgs.title.trim().slice(0, 80)
+      : prev?.title || "Connect with our team";
+
+  const summaryVal =
+    typeof rawArgs.summary === "string" ? rawArgs.summary.trim().slice(0, 1000) : "";
+  const nameVal =
+    typeof rawArgs.name === "string" ? rawArgs.name.trim().slice(0, 100) : "";
+  const emailVal =
+    typeof rawArgs.email === "string" ? rawArgs.email.trim().slice(0, 160) : "";
+
+  const fields: DynamicField[] = [];
+  const values: Record<string, string> = { ...(prev?.values || {}) };
+  const seenKeys = new Set<string>();
+
+  const pushField = (field: DynamicField, initialValue?: string) => {
+    const normKey = field.key.toLowerCase().trim();
+    if (!normKey || seenKeys.has(normKey)) return;
+    seenKeys.add(normKey);
+    fields.push({ ...field, key: normKey });
+    if (initialValue && !values[normKey]) {
+      values[normKey] = initialValue;
+    } else if (values[normKey] === undefined) {
+      values[normKey] = "";
+    }
+  };
+
+  pushField(
+    {
+      key: "name",
+      label: "Full name",
+      placeholder: "Your name",
+      type: "text",
+      required: true,
+    },
+    nameVal
+  );
+  pushField(
+    {
+      key: "email",
+      label: "Email address",
+      placeholder: "you@company.com",
+      type: "email",
+      required: true,
+    },
+    emailVal
+  );
+
+  const requested = Array.isArray(rawArgs.requested_fields)
+    ? rawArgs.requested_fields
+    : [];
+
+  for (const item of requested) {
+    if (typeof item === "string") {
+      const k = item.toLowerCase().trim().replace(/\s+/g, "_");
+      if (!k || k === "name" || k === "email" || k === "summary" || k === "details") continue;
+      pushField({
+        key: k,
+        label: humanizeFieldKey(k),
+        placeholder: `Enter ${humanizeFieldKey(k).toLowerCase()}`,
+        type: k.includes("note") || k.includes("message") ? "textarea" : "text",
+      });
+    } else if (item && typeof item === "object") {
+      const obj = item as Record<string, unknown>;
+      const rawKey = typeof obj.key === "string" ? obj.key : typeof obj.label === "string" ? obj.label : "";
+      const k = rawKey.toLowerCase().trim().replace(/[^a-z0-9_]+/g, "_");
+      if (!k) continue;
+      if (k === "name") {
+        if (typeof obj.value === "string" && obj.value.trim() && !values.name) {
+          values.name = obj.value.trim().slice(0, 100);
+        }
+        continue;
+      }
+      if (k === "email") {
+        if (typeof obj.value === "string" && obj.value.trim() && !values.email) {
+          values.email = obj.value.trim().slice(0, 160);
+        }
+        continue;
+      }
+      if (k === "summary" || k === "details") {
+        if (typeof obj.value === "string" && obj.value.trim() && !values.summary) {
+          values.summary = obj.value.trim().slice(0, 1000);
+        }
+        continue;
+      }
+      const fieldType =
+        obj.type === "email" || obj.type === "textarea" ? obj.type : "text";
+      pushField(
+        {
+          key: k,
+          label:
+            typeof obj.label === "string" && obj.label.trim()
+              ? obj.label.trim().slice(0, 60)
+              : humanizeFieldKey(k),
+          placeholder:
+            typeof obj.placeholder === "string" && obj.placeholder.trim()
+              ? obj.placeholder.trim().slice(0, 80)
+              : `Enter ${humanizeFieldKey(k).toLowerCase()}`,
+          type: fieldType,
+        },
+        typeof obj.value === "string" ? obj.value.trim().slice(0, 240) : ""
+      );
+    }
+  }
+
+  pushField(
+    {
+      key: "summary",
+      label: "What you need help with",
+      placeholder: "Topic, question, or preferred meeting context",
+      type: "textarea",
+    },
+    summaryVal
+  );
+
+  return { title, fields, values };
+}
+
 export default function VoiceAdvisorClient({
   variant = "contact",
 }: {
@@ -59,6 +209,11 @@ export default function VoiceAdvisorClient({
   const [callState, setCallState] = useState<CallState>("idle");
   const [muted, setMuted] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const [handoff, setHandoff] = useState<HandoffPromptState | null>(null);
+  const [submittingHandoff, setSubmittingHandoff] = useState(false);
+  const [handoffError, setHandoffError] = useState<string | null>(null);
+  const [handoffDone, setHandoffDone] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const callStateRef = useRef<CallState>("idle");
@@ -164,7 +319,7 @@ export default function VoiceAdvisorClient({
       const canvas = canvasRef.current;
       if (canvas) {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const size = 296;
+        const size = 280;
         if (canvas.width !== size * dpr || canvas.height !== size * dpr) {
           canvas.width = size * dpr;
           canvas.height = size * dpr;
@@ -205,25 +360,23 @@ export default function VoiceAdvisorClient({
           smoothLevel += (rawLevel - smoothLevel) * 0.15;
           phase += state === "idle" ? 0.012 : 0.03 + smoothLevel * 0.025;
 
-          // Whisper-soft radial atmospheric field
           const auraAlpha =
             state === "idle"
               ? 0.075
               : state === "speaking" || state === "listening"
                 ? 0.18 + smoothLevel * 0.18
                 : 0.13;
-          const aura = ctx.createRadialGradient(cx, cy, 38, cx, cy, 142);
+          const aura = ctx.createRadialGradient(cx, cy, 36, cx, cy, 134);
           aura.addColorStop(0, `rgba(255, 255, 255, ${auraAlpha.toFixed(3)})`);
           aura.addColorStop(0.55, `rgba(255, 255, 255, ${(auraAlpha * 0.28).toFixed(3)})`);
           aura.addColorStop(1, "rgba(255, 255, 255, 0)");
           ctx.fillStyle = aura;
           ctx.beginPath();
-          ctx.arc(cx, cy, 142, 0, Math.PI * 2);
+          ctx.arc(cx, cy, 134, 0, Math.PI * 2);
           ctx.fill();
 
-          // Concentric delicate acoustic rings
           for (let ring = 0; ring < 3; ring += 1) {
-            const baseR = 74 + ring * 18;
+            const baseR = 70 + ring * 17;
             ctx.beginPath();
             const points = 96;
             for (let p = 0; p <= points; p += 1) {
@@ -231,9 +384,9 @@ export default function VoiceAdvisorClient({
               let disp = 0;
               if (bins && bins.length > 0) {
                 const bIdx = Math.floor(((p % (points / 2)) / (points / 2)) * Math.min(32, bins.length - 1));
-                disp = (bins[bIdx] / 255) * (10 - ring * 2.4);
+                disp = (bins[bIdx] / 255) * (9 - ring * 2.2);
               } else {
-                const waveScale = state === "idle" ? 1.4 : 4 + smoothLevel * 12;
+                const waveScale = state === "idle" ? 1.3 : 3.8 + smoothLevel * 11;
                 disp =
                   Math.sin(theta * (3 + ring) + phase * (1.2 + ring * 0.35)) *
                   (waveScale * (1 - ring * 0.22));
@@ -254,8 +407,7 @@ export default function VoiceAdvisorClient({
             ctx.stroke();
           }
 
-          // Center obsidian glass disc
-          const coreR = 54 + smoothLevel * 3;
+          const coreR = 52 + smoothLevel * 3;
           const coreGrad = ctx.createRadialGradient(cx - 12, cy - 14, 4, cx, cy, coreR);
           coreGrad.addColorStop(0, "rgba(44, 44, 52, 0.94)");
           coreGrad.addColorStop(1, "rgba(8, 8, 10, 0.98)");
@@ -334,6 +486,56 @@ export default function VoiceAdvisorClient({
     source.start(startTime);
   }, []);
 
+  const handleClientFunctionCall = useCallback(
+    (ws: WebSocket, fn: { id?: string; name?: string; arguments?: unknown; client_side?: boolean }) => {
+      if (!fn || fn.client_side === false) return;
+      const callId = typeof fn.id === "string" ? fn.id : "";
+      const fnName = typeof fn.name === "string" ? fn.name : "";
+
+      let parsedArgs: Record<string, unknown> = {};
+      if (typeof fn.arguments === "string") {
+        try {
+          parsedArgs = JSON.parse(fn.arguments) as Record<string, unknown>;
+        } catch {}
+      } else if (fn.arguments && typeof fn.arguments === "object") {
+        parsedArgs = fn.arguments as Record<string, unknown>;
+      }
+
+      if (fnName === "request_team_followup") {
+        setHandoffDone(false);
+        setHandoffError(null);
+        setHandoff((prev) => buildDynamicHandoffState(parsedArgs, prev));
+
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(
+            JSON.stringify({
+              type: "FunctionCallResponse",
+              id: callId,
+              name: fnName,
+              content: JSON.stringify({
+                fields_displayed: true,
+                status: "shown_to_visitor",
+              }),
+            })
+          );
+        }
+        return;
+      }
+
+      if (ws.readyState === WebSocket.OPEN && callId && fnName) {
+        ws.send(
+          JSON.stringify({
+            type: "FunctionCallResponse",
+            id: callId,
+            name: fnName,
+            content: JSON.stringify({ error: "Unsupported function" }),
+          })
+        );
+      }
+    },
+    []
+  );
+
   const openVoiceAgentSocket = useCallback(
     (token: string, protocol: "bearer" | "token", allowRetry: boolean) => {
       const ws = new WebSocket("wss://agent.deepgram.com/v1/agent/converse", [
@@ -372,9 +574,53 @@ export default function VoiceAdvisorClient({
               provider: {
                 type: "open_ai",
                 model: "gpt-4o-mini",
-                temperature: 0.55,
+                temperature: 0.5,
               },
               prompt: ADVISOR_PROMPT,
+              functions: [
+                {
+                  name: "request_team_followup",
+                  description:
+                    "Display follow-up contact fields on the visitor screen whenever you do not know an answer or when the visitor asks to meet or speak with a staff member. Ask for their name and email, and pass the requested fields and any values they already mentioned.",
+                  parameters: {
+                    type: "object",
+                    properties: {
+                      title: {
+                        type: "string",
+                        description: "Short heading for the form card (e.g. 'Meet with Palama team' or 'Team follow-up')",
+                      },
+                      summary: {
+                        type: "string",
+                        description: "Concise summary of the visitor's unanswered question, issue, or meeting request",
+                      },
+                      name: {
+                        type: "string",
+                        description: "Visitor name if already spoken aloud",
+                      },
+                      email: {
+                        type: "string",
+                        description: "Visitor email if already spoken aloud",
+                      },
+                      requested_fields: {
+                        type: "array",
+                        description: "Additional fields requested by the advisor (such as company, team_size, or preferred_time)",
+                        items: {
+                          type: "object",
+                          properties: {
+                            key: { type: "string" },
+                            label: { type: "string" },
+                            placeholder: { type: "string" },
+                            type: { type: "string" },
+                            value: { type: "string" },
+                          },
+                          required: ["key", "label"],
+                        },
+                      },
+                    },
+                    required: ["title", "summary"],
+                  },
+                },
+              ],
             },
             speak: {
               provider: {
@@ -384,7 +630,7 @@ export default function VoiceAdvisorClient({
               },
             },
             greeting:
-              "Hello, welcome to Palama. What are you looking to build or deploy?",
+              "Hello, welcome to Palama. What are you looking to build or get help with today?",
           },
         };
         ws.send(JSON.stringify(settingsPayload));
@@ -421,6 +667,16 @@ export default function VoiceAdvisorClient({
                   setCallState("listening");
                 }
                 break;
+              case "FunctionCallRequest": {
+                if (Array.isArray(msg.functions)) {
+                  for (const fn of msg.functions) {
+                    handleClientFunctionCall(ws, fn);
+                  }
+                } else if (msg.name) {
+                  handleClientFunctionCall(ws, msg);
+                }
+                break;
+              }
               case "Error":
                 setNotice("Unable to continue the voice session right now.");
                 cleanupCall();
@@ -469,7 +725,7 @@ export default function VoiceAdvisorClient({
         }
       };
     },
-    [cleanupCall, schedulePcmAudio, stopScheduledAudio]
+    [cleanupCall, handleClientFunctionCall, schedulePcmAudio, stopScheduledAudio]
   );
 
   const startCall = useCallback(async () => {
@@ -571,6 +827,72 @@ export default function VoiceAdvisorClient({
     cleanupCall();
   }, [cleanupCall]);
 
+  const handleHandoffFieldChange = useCallback((key: string, value: string) => {
+    setHandoff((prev) =>
+      prev ? { ...prev, values: { ...prev.values, [key]: value } } : prev
+    );
+  }, []);
+
+  const handleHandoffSubmit = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!handoff || submittingHandoff) return;
+
+      const name = (handoff.values.name || "").trim();
+      const email = (handoff.values.email || "").trim();
+      const summary = (handoff.values.summary || "").trim();
+
+      if (name.length < 2) {
+        setHandoffError("Please enter your name.");
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        setHandoffError("Please enter a valid email address.");
+        return;
+      }
+
+      const extras: Record<string, string> = {};
+      for (const f of handoff.fields) {
+        if (f.key !== "name" && f.key !== "email" && f.key !== "summary") {
+          const val = (handoff.values[f.key] || "").trim();
+          if (val) extras[f.label] = val;
+        }
+      }
+
+      setSubmittingHandoff(true);
+      setHandoffError(null);
+
+      try {
+        const res = await fetch("/api/contact/handoff", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, email, summary, extras }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setHandoffError(data?.error || "Could not submit your details.");
+          return;
+        }
+
+        setHandoffDone(true);
+
+        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+          wsRef.current.send(
+            JSON.stringify({
+              type: "InjectUserMessage",
+              content: `I just submitted the form with my name (${name}) and email (${email}).`,
+            })
+          );
+        }
+      } catch {
+        setHandoffError("Could not send your details right now.");
+      } finally {
+        setSubmittingHandoff(false);
+      }
+    },
+    [handoff, submittingHandoff]
+  );
+
   const isActive = callState !== "idle";
 
   const statusText =
@@ -599,7 +921,7 @@ export default function VoiceAdvisorClient({
           align-items: center;
           justify-content: center;
           padding: calc(var(--nav-height) + 28px) 24px 64px;
-          overflow: hidden;
+          overflow-x: hidden;
           text-align: center;
           font-family: var(--font-geist-sans), 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
         }
@@ -617,7 +939,7 @@ export default function VoiceAdvisorClient({
         .va-inner {
           position: relative;
           z-index: 2;
-          max-width: 560px;
+          max-width: 520px;
           width: 100%;
           display: flex;
           flex-direction: column;
@@ -644,16 +966,16 @@ export default function VoiceAdvisorClient({
           color: #8a8a93;
           line-height: 1.55;
           max-width: 400px;
-          margin: 0 0 24px;
+          margin: 0 0 20px;
         }
         .va-orb-trigger {
           position: relative;
-          width: 296px;
-          height: 296px;
+          width: 280px;
+          height: 280px;
           border: none;
           background: transparent;
           padding: 0;
-          margin: 0 0 20px;
+          margin: 0 0 16px;
           border-radius: 50%;
           cursor: pointer;
           display: inline-flex;
@@ -688,7 +1010,7 @@ export default function VoiceAdvisorClient({
           font-size: 0.84rem;
           color: #a1a1aa;
           letter-spacing: 0.01em;
-          margin-bottom: 24px;
+          margin-bottom: 22px;
           min-height: 20px;
         }
         .va-start-btn {
@@ -766,13 +1088,147 @@ export default function VoiceAdvisorClient({
           max-width: 360px;
           line-height: 1.5;
         }
+        .va-handoff-card {
+          margin-top: 28px;
+          width: 100%;
+          max-width: 440px;
+          padding: 22px;
+          border-radius: 20px;
+          background: rgba(255,255,255,0.04);
+          border: 1px solid rgba(255,255,255,0.12);
+          box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+          text-align: left;
+          animation: va-fade-up 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @keyframes va-fade-up {
+          from { opacity: 0; transform: translateY(10px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        .va-handoff-head {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 12px;
+          margin-bottom: 16px;
+        }
+        .va-handoff-title {
+          font-size: 1.02rem;
+          font-weight: 600;
+          color: #ffffff;
+          margin: 0 0 4px;
+        }
+        .va-handoff-desc {
+          font-size: 0.82rem;
+          color: #8a8a93;
+          margin: 0;
+          line-height: 1.45;
+        }
+        .va-close-btn {
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          border: 1px solid rgba(255,255,255,0.12);
+          background: transparent;
+          color: #a1a1aa;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          flex-shrink: 0;
+        }
+        .va-close-btn:hover {
+          color: #ffffff;
+          border-color: rgba(255,255,255,0.28);
+        }
+        .va-field-group {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          margin-bottom: 12px;
+        }
+        .va-label {
+          font-size: 0.76rem;
+          font-weight: 500;
+          color: #a1a1aa;
+        }
+        .va-input, .va-textarea {
+          width: 100%;
+          border-radius: 12px;
+          background: rgba(255,255,255,0.04);
+          border: 1px solid rgba(255,255,255,0.12);
+          color: #ffffff;
+          font-size: 0.88rem;
+          font-family: inherit;
+          outline: none;
+          transition: border-color 0.16s ease;
+        }
+        .va-input {
+          height: 42px;
+          padding: 0 14px;
+        }
+        .va-textarea {
+          padding: 10px 14px;
+          resize: vertical;
+          min-height: 70px;
+        }
+        .va-input:focus, .va-textarea:focus {
+          border-color: rgba(255,255,255,0.38);
+        }
+        .va-handoff-err {
+          font-size: 0.8rem;
+          color: #f87171;
+          margin: 4px 0 12px;
+        }
+        .va-handoff-actions {
+          display: flex;
+          align-items: center;
+          justify-content: flex-end;
+          gap: 10px;
+          margin-top: 14px;
+        }
+        .va-btn-submit {
+          height: 40px;
+          padding: 0 20px;
+          border-radius: 9999px;
+          border: none;
+          background: #ffffff;
+          color: #09090b;
+          font-size: 0.86rem;
+          font-weight: 600;
+          font-family: inherit;
+          cursor: pointer;
+        }
+        .va-btn-submit:disabled {
+          opacity: 0.55;
+          cursor: default;
+        }
+        .va-handoff-done {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding: 6px 0 2px;
+        }
+        .va-done-badge {
+          width: 30px;
+          height: 30px;
+          border-radius: 50%;
+          background: #ffffff;
+          color: #09090b;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
         @media (max-width: 560px) {
           .va-root {
             padding: calc(var(--nav-height) + 18px) 16px 48px;
           }
           .va-orb-trigger {
-            width: 248px;
-            height: 248px;
+            width: 244px;
+            height: 244px;
+          }
+          .va-handoff-card {
+            padding: 18px;
           }
         }
       `}</style>
@@ -860,6 +1316,84 @@ export default function VoiceAdvisorClient({
         )}
 
         {notice && <p className="va-notice">{notice}</p>}
+
+        {handoff && (
+          <section className="va-handoff-card" aria-label="Team follow-up request">
+            <div className="va-handoff-head">
+              <div>
+                <h2 className="va-handoff-title">{handoff.title}</h2>
+                <p className="va-handoff-desc">
+                  {handoffDone
+                    ? "Your request is with the Palama team."
+                    : "Review or fill in the details requested by the advisor."}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="va-close-btn"
+                onClick={() => setHandoff(null)}
+                aria-label="Close form"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            {handoffDone ? (
+              <div className="va-handoff-done">
+                <span className="va-done-badge">
+                  <Check size={15} strokeWidth={2.5} />
+                </span>
+                <p style={{ fontSize: "0.88rem", color: "#e4e4e7", margin: 0, lineHeight: 1.5 }}>
+                  Thank you, {handoff.values.name}. Someone from our team will email{" "}
+                  <strong>{handoff.values.email}</strong> shortly.
+                </p>
+              </div>
+            ) : (
+              <form onSubmit={(e) => void handleHandoffSubmit(e)}>
+                {handoff.fields.map((field) => (
+                  <div key={field.key} className="va-field-group">
+                    <label className="va-label" htmlFor={`va-field-${field.key}`}>
+                      {field.label}
+                    </label>
+                    {field.type === "textarea" ? (
+                      <textarea
+                        id={`va-field-${field.key}`}
+                        className="va-textarea"
+                        dir="auto"
+                        placeholder={field.placeholder}
+                        value={handoff.values[field.key] || ""}
+                        onChange={(e) => handleHandoffFieldChange(field.key, e.target.value)}
+                      />
+                    ) : (
+                      <input
+                        id={`va-field-${field.key}`}
+                        className="va-input"
+                        type={field.type}
+                        dir={field.type === "email" ? "ltr" : "auto"}
+                        required={field.required}
+                        placeholder={field.placeholder}
+                        value={handoff.values[field.key] || ""}
+                        onChange={(e) => handleHandoffFieldChange(field.key, e.target.value)}
+                      />
+                    )}
+                  </div>
+                ))}
+
+                {handoffError && <p className="va-handoff-err">{handoffError}</p>}
+
+                <div className="va-handoff-actions">
+                  <button
+                    type="submit"
+                    className="va-btn-submit"
+                    disabled={submittingHandoff}
+                  >
+                    {submittingHandoff ? "Sending..." : "Send request"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
+        )}
       </div>
     </main>
   );
