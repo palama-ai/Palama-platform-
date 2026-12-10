@@ -36,7 +36,6 @@ const footerColumns: {
   {
     title: "More",
     links: [
-      { label: "Help Center", href: "/support/help" },
       { label: "Terms of Use", href: "/legal/terms" },
       { label: "Privacy Policy", href: "/legal/privacy" },
     ]

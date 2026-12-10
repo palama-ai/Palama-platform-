@@ -8,7 +8,7 @@ const searchData = [
   { group: "Products", items: [{ label: "Palama Products", href: "/products" }, { label: "Palama Browser", href: "/browser" }, { label: "Download App", href: "/download" }] },
   { group: "Platform", items: [{ label: "Dashboard", href: "/dashboard" }, { label: "Devices", href: "/dashboard/devices" }] },
   { group: "Company", items: [{ label: "About Palama", href: "/company/about" }, { label: "Creator Program", href: "/creators" }, { label: "Newsroom", href: "/news" }, { label: "Contact Sales", href: "/contact/sales" }] },
-  { group: "Resources", items: [{ label: "Use Cases", href: "/use-cases" }, { label: "Help Center", href: "/support/help" }] }
+  { group: "Resources", items: [{ label: "Use Cases", href: "/use-cases" }] }
 ];
 
 export default function CommandPalette() {

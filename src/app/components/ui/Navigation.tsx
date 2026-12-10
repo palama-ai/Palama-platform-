@@ -193,7 +193,6 @@ const navStructure: NavItem[] = [
       links: [
         { label: "Creator Program", href: "/creators" },
         { label: "Newsroom", href: "/news" },
-        { label: "Help Center", href: "/support/help" },
         { label: "Contact Sales", href: "/contact/sales" },
       ]
     }
