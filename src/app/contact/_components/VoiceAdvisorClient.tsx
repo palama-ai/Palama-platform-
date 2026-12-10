@@ -27,6 +27,12 @@ interface HandoffPromptState {
 const INPUT_SAMPLE_RATE = 16000;
 const OUTPUT_SAMPLE_RATE = 24000;
 
+const USER_GOODBYE_RE =
+  /^(?:\s*(?:ok|okay|alright|thank\s+you|thanks)\s*[,!.]?\s*)?(?:bye(?:\s*bye)?|goodbye|see\s+(?:you|ya)|take\s+care|have\s+a\s+(?:good|great|nice)\s+(?:day|one|night)|that'?s\s+all(?:\s+for\s+today)?|end\s+(?:the\s+)?call|hang\s+up|مع\s+السلامة|إلى\s+اللقاء|شكرا\s*انتهيت|انتهيت|باي(?:\s*باي)?)\s*[.!؟?]*$/i;
+
+const AGENT_FAREWELL_RE =
+  /(?:\b(?:goodbye|bye\s+for\s+now|take\s+care|have\s+a\s+(?:great|wonderful|good)\s+day|speak\s+soon|end(?:ing)?\s+(?:this|the)\s+call)\b|مع\s+السلامة|إلى\s+اللقاء)/i;
+
 const ADVISOR_PROMPT = `You are a calm, executive Palama Solutions Advisor & Customer Guide speaking with visitors on the Palama website.
 Speak concisely and naturally in a conversational tone: keep answers focused (2 to 4 crisp sentences), never output markdown or bullet formatting.
 
@@ -41,7 +47,11 @@ Important Escalation Rule:
 - Whenever you do NOT know the answer with certainty (such as custom enterprise pricing, contracts, SLAs, unreleased features, security audits, or account-specific technical bugs) OR whenever the visitor asks to meet or speak with a human staff member:
   1. Politely tell them you can connect them with the Palama team and ask for their full name and email address (plus any needed context).
   2. Immediately invoke the request_team_followup tool with a short title, a clear summary of what they need, any name or email already shared, and the fields you asked them to fill in.
-  3. Once the form fields appear below on their screen, let them know cleanly that they can fill in or review the fields right there and submit.`;
+  3. Once the form fields appear below on their screen, let them know cleanly that they can fill in or review the fields right there and submit.
+
+Call Ending Rule:
+- Whenever the visitor says goodbye (such as "bye", "goodbye", "see you", "that's all", or "thank you, bye") OR asks to hang up OR once the conversation has naturally concluded after wrapping up:
+  1. Call end_voice_call and deliver one brief, warm closing sentence.`;
 
 function downsampleFloatToInt16(
   input: Float32Array,
@@ -233,6 +243,11 @@ export default function VoiceAdvisorClient({
   const activeSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const oddByteRef = useRef<number | null>(null);
   const manualHangupRef = useRef(false);
+  const pendingAutoEndRef = useRef(false);
+  const explicitAutoEndRef = useRef(false);
+  const farewellAudioDoneRef = useRef(false);
+  const autoEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoEndFallbackRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     callStateRef.current = callState;
@@ -256,6 +271,17 @@ export default function VoiceAdvisorClient({
 
   const cleanupCall = useCallback(() => {
     settingsReadyRef.current = false;
+    pendingAutoEndRef.current = false;
+    explicitAutoEndRef.current = false;
+    farewellAudioDoneRef.current = false;
+    if (autoEndTimerRef.current) {
+      clearTimeout(autoEndTimerRef.current);
+      autoEndTimerRef.current = null;
+    }
+    if (autoEndFallbackRef.current) {
+      clearTimeout(autoEndFallbackRef.current);
+      autoEndFallbackRef.current = null;
+    }
     if (keepAliveTimerRef.current) {
       clearInterval(keepAliveTimerRef.current);
       keepAliveTimerRef.current = null;
@@ -476,15 +502,22 @@ export default function VoiceAdvisorClient({
 
     source.onended = () => {
       activeSourcesRef.current.delete(source);
-      if (
-        activeSourcesRef.current.size === 0 &&
-        callStateRef.current === "speaking"
-      ) {
-        setCallState("listening");
+      if (activeSourcesRef.current.size === 0) {
+        if (pendingAutoEndRef.current && farewellAudioDoneRef.current) {
+          if (autoEndTimerRef.current) clearTimeout(autoEndTimerRef.current);
+          autoEndTimerRef.current = setTimeout(() => {
+            manualHangupRef.current = true;
+            cleanupCall();
+          }, 280);
+          return;
+        }
+        if (callStateRef.current === "speaking") {
+          setCallState("listening");
+        }
       }
     };
     source.start(startTime);
-  }, []);
+  }, [cleanupCall]);
 
   const handleClientFunctionCall = useCallback(
     (ws: WebSocket, fn: { id?: string; name?: string; arguments?: unknown; client_side?: boolean }) => {
@@ -522,6 +555,32 @@ export default function VoiceAdvisorClient({
         return;
       }
 
+      if (fnName === "end_voice_call") {
+        pendingAutoEndRef.current = true;
+        explicitAutoEndRef.current = true;
+        farewellAudioDoneRef.current = false;
+        if (autoEndFallbackRef.current) clearTimeout(autoEndFallbackRef.current);
+        autoEndFallbackRef.current = setTimeout(() => {
+          manualHangupRef.current = true;
+          cleanupCall();
+        }, 7000);
+
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(
+            JSON.stringify({
+              type: "FunctionCallResponse",
+              id: callId,
+              name: fnName,
+              content: JSON.stringify({
+                ending: true,
+                instruction: "Deliver one brief polite goodbye sentence and conclude.",
+              }),
+            })
+          );
+        }
+        return;
+      }
+
       if (ws.readyState === WebSocket.OPEN && callId && fnName) {
         ws.send(
           JSON.stringify({
@@ -533,7 +592,7 @@ export default function VoiceAdvisorClient({
         );
       }
     },
-    []
+    [cleanupCall]
   );
 
   const openVoiceAgentSocket = useCallback(
@@ -620,6 +679,20 @@ export default function VoiceAdvisorClient({
                     required: ["title", "summary"],
                   },
                 },
+                {
+                  name: "end_voice_call",
+                  description:
+                    "End and disconnect the call cleanly after saying goodbye when the visitor says bye, wants to hang up, or finishes the conversation.",
+                  parameters: {
+                    type: "object",
+                    properties: {
+                      reason: {
+                        type: "string",
+                        description: "Why the call is ending",
+                      },
+                    },
+                  },
+                },
               ],
             },
             speak: {
@@ -654,19 +727,64 @@ export default function VoiceAdvisorClient({
                 break;
               case "UserStartedSpeaking":
                 stopScheduledAudio();
+                if (pendingAutoEndRef.current && !explicitAutoEndRef.current) {
+                  pendingAutoEndRef.current = false;
+                  farewellAudioDoneRef.current = false;
+                  if (autoEndFallbackRef.current) {
+                    clearTimeout(autoEndFallbackRef.current);
+                    autoEndFallbackRef.current = null;
+                  }
+                }
                 setCallState("listening");
                 break;
               case "AgentThinking":
                 setCallState("thinking");
                 break;
               case "AgentStartedSpeaking":
+                farewellAudioDoneRef.current = false;
                 setCallState("speaking");
                 break;
               case "AgentAudioDone":
-                if (activeSourcesRef.current.size === 0) {
+                farewellAudioDoneRef.current = true;
+                if (pendingAutoEndRef.current && activeSourcesRef.current.size === 0) {
+                  if (autoEndTimerRef.current) clearTimeout(autoEndTimerRef.current);
+                  autoEndTimerRef.current = setTimeout(() => {
+                    manualHangupRef.current = true;
+                    cleanupCall();
+                  }, 280);
+                } else if (activeSourcesRef.current.size === 0) {
                   setCallState("listening");
                 }
                 break;
+              case "ConversationText": {
+                const textContent = typeof msg.content === "string" ? msg.content.trim() : "";
+                if (!textContent) break;
+                if (msg.role === "user" && USER_GOODBYE_RE.test(textContent)) {
+                  pendingAutoEndRef.current = true;
+                  explicitAutoEndRef.current = true;
+                  if (autoEndFallbackRef.current) clearTimeout(autoEndFallbackRef.current);
+                  autoEndFallbackRef.current = setTimeout(() => {
+                    manualHangupRef.current = true;
+                    cleanupCall();
+                  }, 7000);
+                } else if (msg.role === "assistant" && AGENT_FAREWELL_RE.test(textContent)) {
+                  pendingAutoEndRef.current = true;
+                  if (farewellAudioDoneRef.current && activeSourcesRef.current.size === 0) {
+                    if (autoEndTimerRef.current) clearTimeout(autoEndTimerRef.current);
+                    autoEndTimerRef.current = setTimeout(() => {
+                      manualHangupRef.current = true;
+                      cleanupCall();
+                    }, 280);
+                  } else {
+                    if (autoEndFallbackRef.current) clearTimeout(autoEndFallbackRef.current);
+                    autoEndFallbackRef.current = setTimeout(() => {
+                      manualHangupRef.current = true;
+                      cleanupCall();
+                    }, 7000);
+                  }
+                }
+                break;
+              }
               case "FunctionCallRequest": {
                 if (Array.isArray(msg.functions)) {
                   for (const fn of msg.functions) {
@@ -1065,21 +1183,22 @@ export default function VoiceAdvisorClient({
           height: 48px;
           padding: 0 22px;
           border-radius: 9999px;
-          border: 1px solid rgba(255,255,255,0.18);
-          background: rgba(255,255,255,0.06);
+          border: 1px solid #ef4444;
+          background: #dc2626;
           color: #ffffff;
           font-size: 0.88rem;
-          font-weight: 500;
+          font-weight: 600;
           font-family: inherit;
           display: inline-flex;
           align-items: center;
           gap: 8px;
           cursor: pointer;
-          transition: border-color 0.18s ease, background 0.18s ease;
+          transition: border-color 0.18s ease, background 0.18s ease, transform 0.16s ease;
         }
         .va-end-pill:hover {
-          border-color: rgba(255,255,255,0.38);
-          background: rgba(255,255,255,0.12);
+          border-color: #f87171;
+          background: #ef4444;
+          transform: translateY(-1px);
         }
         .va-notice {
           margin-top: 18px;
