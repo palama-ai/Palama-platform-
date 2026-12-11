@@ -4,6 +4,40 @@ import { validateApiKey, logApiUsage } from '@/lib/api-keys'
 import { checkRateLimit, getConfiguredInternalKey, isUuid } from '@/lib/security'
 import { assertApprovedAccess } from '@/lib/waitlist'
 
+function isAcceptableSandboxUrl(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false
+  try {
+    const u = new URL(raw)
+    if (u.protocol !== 'https:') return false
+    if (u.username || u.password) return false
+    if (LOOPBACK_HOSTS.has(u.hostname.toLowerCase())) return false
+    return true
+  } catch {
+    return false
+  }
+}
+
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]', '0.0.0.0'])
+
+/**
+ * True only for an http(s) URL that points at this machine's loopback interface.
+ * The agent engine is a local process; anything else is an SSRF attempt.
+ */
+function isLoopbackAgentUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw)
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false
+    if (u.username || u.password) return false
+    const host = u.hostname.toLowerCase()
+    if (!LOOPBACK_HOSTS.has(host)) return false
+    // Reject anything that would escape the fixed /api/v1/agent/run suffix.
+    if (u.search || u.hash) return false
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const supabase = await createClient()
@@ -76,7 +110,17 @@ export async function POST(request: Request) {
       if (!machine?.control_url) {
         return NextResponse.json({ error: 'Machine not found or not ready' }, { status: 404 })
       }
-      agentUrl = String(machine.control_url).replace(/\/+$/, '')
+      // `control_url` lives in a row the owner can UPDATE, so treating it as a
+      // trusted server URL let any user point this server-side fetch at an
+      // internal host (SSRF) with their own Authorization header attached.
+      const candidate = String(machine.control_url).replace(/\/+$/, '')
+      if (!isLoopbackAgentUrl(candidate)) {
+        return NextResponse.json(
+          { error: 'Machine address must be a local loopback endpoint' },
+          { status: 400 }
+        )
+      }
+      agentUrl = candidate
     }
 
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
@@ -95,7 +139,7 @@ export async function POST(request: Request) {
         model: modeUpper.toLowerCase(),
         execution_mode: modeUpper,
         executionMode: modeUpper,
-        sandbox_url: typeof sandbox_url === 'string' && /^https?:\/\//i.test(sandbox_url) ? sandbox_url : undefined,
+        sandbox_url: isAcceptableSandboxUrl(sandbox_url) ? (sandbox_url as string) : undefined,
         max_steps: boundedSteps,
       }),
     })

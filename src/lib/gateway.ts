@@ -1,8 +1,22 @@
 import { NextResponse } from 'next/server'
+import { headers as nextHeaders } from 'next/headers'
 import { createClient } from '@/utils/supabase/server'
 import { validateApiKey, logApiUsage } from '@/lib/api-keys'
-import { getQuota, recordTokenUsage, extractGatewayUsage, isRealUser } from '@/lib/token-usage'
-import { checkRateLimit, clientIdentifier, verifyInternalKey } from '@/lib/security'
+import { recordTokenUsage, extractGatewayUsage, isRealUser, type ExtractedUsage } from '@/lib/token-usage'
+import {
+  reserveBudget,
+  settleBudget,
+  estimateRequestCost,
+  costFromUsage,
+  getModelPrices,
+  newBudgetRequestId,
+  normalizeBudgetApp,
+  MAX_COMPLETION_TOKENS,
+  IMAGE_GEN_COST_USD,
+  type BudgetApp,
+  type ModelPrice,
+} from '@/lib/budget'
+import { checkRateLimit, verifyInternalKey } from '@/lib/security'
 import { assertApprovedAccess } from '@/lib/waitlist'
 
 export type GatewayCaller =
@@ -15,7 +29,8 @@ export type GatewayCaller =
  * Resolve who is calling a gateway-proxy route:
  * 1. Supabase session (platform users),
  * 2. sk-palama-... API key (developers / desktop API-key mode),
- * 3. INTERNAL_API_KEY + X-Palama-Owner (desktop engine forwarding its task owner).
+ * 3. INTERNAL_API_KEY + X-Palama-Owner + X-Palama-User-Token (desktop engine
+ *    forwarding a task owner, with proof that the caller owns that identity).
  */
 export async function resolveGatewayCaller(request: Request): Promise<GatewayCaller> {
   const supabase = await createClient().catch(() => null)
@@ -29,8 +44,29 @@ export async function resolveGatewayCaller(request: Request): Promise<GatewayCal
   const bearer = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim()
   if (bearer) {
     if (verifyInternalKey(bearer)) {
+      // The internal key SHIPS INSIDE the desktop app, so it proves nothing
+      // about WHICH user is calling. A bare `X-Palama-Owner` header let anyone
+      // who extracted the key act as any account (and burn their quota).
+      // Require the caller to also prove that identity: a bearer credential for
+      // the very same user must accompany the header.
       const owner = (request.headers.get('x-palama-owner') || '').trim().slice(0, 128)
-      if (owner) return { kind: 'engine', ownerId: owner }
+      if (!owner) return null
+      const rawOwner = owner.startsWith('sb:') ? owner.slice(3) : ''
+      if (!rawOwner) return null
+      const userToken = (request.headers.get('x-palama-user-token') || '').trim()
+      if (!userToken) return null
+      let provenUserId = ''
+      try {
+        const { data } = await createClient().then((c) => c.auth.getUser(userToken))
+        provenUserId = data?.user?.id || ''
+      } catch {}
+      if (!provenUserId) {
+        const keyOwner = await validateApiKey(userToken)
+        provenUserId = keyOwner?.userId || ''
+      }
+      if (provenUserId && provenUserId === rawOwner) {
+        return { kind: 'engine', ownerId: owner }
+      }
       return null
     }
     const owner = await validateApiKey(bearer)
@@ -71,12 +107,39 @@ export function resolveOwnerId(caller: Exclude<GatewayCaller, null>): string | n
 }
 
 /**
+ * Which product made the call, telemetry only (never part of budget math).
+ * Restricted to the two desktop products; anything else defaults to cowork.
+ */
+async function resolveBudgetApp(override?: BudgetApp): Promise<BudgetApp> {
+  if (override) return override
+  try {
+    const h = await nextHeaders()
+    return normalizeBudgetApp(h.get('x-palama-app'))
+  } catch {
+    return 'palama-cowork'
+  }
+}
+
+function usd(value: number): string {
+  return `$${Number(value || 0).toFixed(4)}`
+}
+
+/**
  * Forward a request to the upstream model gateway with the server-side key.
  * Returns a passthrough Response (status + body preserved).
+ *
+ * Cost gate: the weekly USD budget is reserved in Postgres BEFORE the provider
+ * call and settled with the actual cost after it, so concurrent requests can
+ * never both spend the same balance.
  */
 export async function forwardToGateway(
   path: string,
-  init: { method?: string; body?: string; caller: Exclude<GatewayCaller, null> }
+  init: {
+    method?: string;
+    body?: string;
+    caller: Exclude<GatewayCaller, null>;
+    app?: BudgetApp;
+  }
 ): Promise<Response> {
   const { base, key } = gatewayConfig()
   if (!base || !key) {
@@ -94,8 +157,8 @@ export async function forwardToGateway(
   }
   // Engine callers present their own owner string: verify it is a REAL login.
   // (The internal key ships inside the desktop app, so prefix checks alone
-  // would allow minting fresh sb:<random-uuid> identities with new quotas.)
-  // Unverifiable (DB down) also fails closed — the quota check below would
+  // would allow minting fresh sb:<random-uuid> identities with new budgets.)
+  // Unverifiable (DB down) also fails closed — the reservation below would
   // block anyway, but reject early with a clear 401.
   if (init.caller.kind === 'engine') {
     try {
@@ -121,9 +184,13 @@ export async function forwardToGateway(
     )
   }
   let loggedModel = ''
+  let parsedBody: unknown = null
   try {
-    const parsed = init.body ? JSON.parse(init.body) : null
-    if (parsed && typeof parsed.model === 'string') loggedModel = parsed.model.slice(0, 120)
+    parsedBody = init.body ? JSON.parse(init.body) : null
+    if (parsedBody && typeof parsedBody === 'object') {
+      const m = (parsedBody as Record<string, unknown>).model
+      if (typeof m === 'string') loggedModel = m.slice(0, 120)
+    }
   } catch {}
   const rl = checkRateLimit(`gw:${ownerId}`, 120, 60_000)
   if (!rl.allowed) {
@@ -132,45 +199,115 @@ export async function forwardToGateway(
       { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
     )
   }
+  // Cap max_tokens for chat completions so the reservation is honest: otherwise
+  // a model could generate far more tokens than we reserved.
+  if (path === '/chat/completions' && parsedBody && typeof parsedBody === 'object') {
+    const bodyObj = parsedBody as Record<string, unknown>
+    if (typeof bodyObj.max_tokens !== 'number' || !Number.isFinite(bodyObj.max_tokens)) {
+      bodyObj.max_tokens = MAX_COMPLETION_TOKENS
+      init.body = JSON.stringify(bodyObj)
+    }
+  }
   await logApiUsage(ownerId, `gateway:${path}`, loggedModel)
-  // ── Weekly token quota (server-side, tamper-proof) ──
-  // Every model call flows through here, so this gate cannot be bypassed by
-  // touching desktop-local files. Fail closed when usage is unverifiable.
+  const app = await resolveBudgetApp(init.app)
+
+  // ── Weekly cost budget (server-side, tamper-proof) ──
+  // Reserve BEFORE the upstream call: Postgres locks the account's weekly row,
+  // so two concurrent tasks cannot both spend the same remaining balance.
+  let budgetRequestId: string | null = null
+  let reservedUSD = 0
+  let prices: Map<string, ModelPrice> | null = null
   if (init.method !== 'GET') {
     try {
-      const quota = await getQuota(ownerId)
-      if (quota.is_exceeded) {
-        const why = quota.unknown
-          ? 'Token usage could not be verified right now. Reconnect and try again.'
-          : `Token usage limit reached for this week: ${(quota.used_tokens ?? 0).toLocaleString()} / ${quota.total_quota.toLocaleString()} tokens (100%). Resets ${quota.resets_at}.`
-        return NextResponse.json({ error: why, quota }, { status: 429 })
-      }
-    } catch (e: any) {
+      prices = await getModelPrices()
+    } catch {
+      prices = null // cost helpers fall back to built-in conservative prices
+    }
+    budgetRequestId = newBudgetRequestId()
+    // Image generation is billed at a fixed estimate per image, not text tokens.
+    reservedUSD =
+      path === '/images/generations'
+        ? IMAGE_GEN_COST_USD
+        : estimateRequestCost(loggedModel, init.body || '', prices ?? undefined)
+    const reservation = await reserveBudget(ownerId, reservedUSD, budgetRequestId, loggedModel, app)
+    if (!reservation.allowed) {
+      const quota = reservation.quota
+      const spent = quota.used_cost_usd + quota.reserved_cost_usd
+      const message = quota.unknown
+        ? 'Weekly budget could not be verified right now. Reconnect and try again.'
+        : spent >= quota.weekly_budget_usd
+          ? `Weekly budget reached for this week: ${usd(spent)} used or reserved of ${usd(quota.weekly_budget_usd)}. Resets ${quota.resets_at}.`
+          : `Not enough of this week's budget remains for this request (${usd(spent)} used or reserved of ${usd(quota.weekly_budget_usd)}). Resets ${quota.resets_at}.`
+      const retryAfter = Math.max(
+        0,
+        Math.ceil((Date.parse(quota.resets_at) - Date.now()) / 1000)
+      )
       return NextResponse.json(
-        { error: 'Token usage could not be verified right now. Reconnect and try again.' },
-        { status: 429 }
+        { error: message, code: 'budget_exceeded', quota },
+        { status: 429, headers: { 'Retry-After': String(retryAfter) } }
       )
     }
   }
-  const upstream = await fetch(`${base}${path}`, {
-    method: init.method || 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-    body: init.body,
-    signal: AbortSignal.timeout(120_000),
-  })
-  const text = await upstream.text()
-  // ── Record exact (or estimated) token usage for this completion ──
+
+  let upstream: Response
+  try {
+    upstream = await fetch(`${base}${path}`, {
+      method: init.method || 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: init.body,
+      signal: AbortSignal.timeout(120_000),
+    })
+  } catch {
+    // The provider may still have charged us — settle with the reserved amount
+    // so the hold can never leak and block the account forever.
+    if (budgetRequestId) {
+      await settleBudget(budgetRequestId, reservedUSD, 0, 0, loggedModel, app).catch(() => {})
+    }
+    return NextResponse.json(
+      { error: 'The model gateway did not respond. Please try again.' },
+      { status: 502 }
+    )
+  }
+  let text = ''
+  try {
+    text = await upstream.text()
+  } catch {
+    if (budgetRequestId) {
+      await settleBudget(budgetRequestId, reservedUSD, 0, 0, loggedModel, app).catch(() => {})
+    }
+    return NextResponse.json(
+      { error: 'The model gateway returned an unreadable response. Please try again.' },
+      { status: 502 }
+    )
+  }
+  // ── Settle with the actual cost, then record tokens as telemetry ──
+  let usage: ExtractedUsage | null = null
   if (upstream.ok) {
     try {
-      const used = extractGatewayUsage(
-        text,
-        upstream.headers.get('content-type') || '',
-        init.body || ''
-      )
-      if (used.prompt > 0 || used.completion > 0) {
-        await recordTokenUsage(ownerId, { model: loggedModel, ...used })
-      }
+      usage = extractGatewayUsage(text, upstream.headers.get('content-type') || '', init.body || '')
     } catch {}
+    const hasUsage = !!usage && (usage.prompt > 0 || usage.completion > 0)
+    const actual = hasUsage
+      ? costFromUsage(loggedModel, usage!.prompt, usage!.completion, prices ?? undefined)
+      : reservedUSD
+    if (budgetRequestId) {
+      await settleBudget(
+        budgetRequestId,
+        actual,
+        usage?.prompt || 0,
+        usage?.completion || 0,
+        loggedModel,
+        app
+      ).catch(() => {})
+    }
+    if (hasUsage) {
+      try {
+        await recordTokenUsage(ownerId, { model: loggedModel, ...usage! })
+      } catch {}
+    }
+  } else if (budgetRequestId) {
+    // Rejected by the provider: nothing was charged upstream, release the hold.
+    await settleBudget(budgetRequestId, 0, 0, 0, loggedModel, app).catch(() => {})
   }
   return new NextResponse(text, {
     status: upstream.status,

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { resolveGatewayCaller, forwardToGateway } from '@/lib/gateway'
+import { isRetiredAgnesModel } from '@/lib/retired-models'
 
 /**
  * POST /api/v1/chat/completions — OpenAI-compatible chat via Palama.
@@ -16,7 +17,11 @@ export async function POST(request: Request) {
   }
   let body = ''
   try {
-    body = JSON.stringify(await request.json())
+    const payload = await request.json()
+    if (isRetiredAgnesModel(payload?.model)) {
+      return NextResponse.json({ error: { code: 'model_not_available', message: 'This model has been retired.' } }, { status: 400 })
+    }
+    body = JSON.stringify(payload)
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
   }

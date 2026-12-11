@@ -3,15 +3,44 @@ import { checkRateLimit, clientIdentifier } from '@/lib/security'
 
 export const dynamic = 'force-dynamic'
 
+// This endpoint turns the platform's PAID Deepgram key into temporary tokens
+// for anonymous visitors. Two hard limits are applied here:
+//   1. a short burst limit per client, and
+//   2. a global daily budget, so rotating the (spoofable) client header cannot
+//      mint unlimited paid grants.
+const VOICE_BURST_LIMIT = 4
+const VOICE_BURST_WINDOW_MS = 60_000
+const VOICE_DAILY_LIMIT = Number(process.env.VOICE_DAILY_GRANT_LIMIT || 400)
+
+type Budget = { day: string; count: number }
+const globalBudget = ((globalThis as any).__palamaVoiceBudget ??= { day: '', count: 0 }) as Budget
+
+function today(): string {
+  return new Date().toISOString().slice(0, 10)
+}
+
 export async function POST(request: Request) {
   const ip = clientIdentifier(request)
-  const rl = checkRateLimit(`contact-voice-agent:${ip}`, 20, 60_000)
+  const rl = checkRateLimit(`contact-voice-agent:${ip}`, VOICE_BURST_LIMIT, VOICE_BURST_WINDOW_MS)
   if (!rl.allowed) {
     return NextResponse.json(
       { error: 'Please wait a moment before starting another call.' },
       { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
     )
   }
+
+  const day = today()
+  if (globalBudget.day !== day) {
+    globalBudget.day = day
+    globalBudget.count = 0
+  }
+  if (globalBudget.count >= VOICE_DAILY_LIMIT) {
+    return NextResponse.json(
+      { error: 'Voice advisory has reached its daily limit. Please try again tomorrow.' },
+      { status: 429 }
+    )
+  }
+  globalBudget.count += 1
 
   const deepgramKey = (process.env.DEEPGRAM_API_KEY || '').trim()
   if (!deepgramKey) {

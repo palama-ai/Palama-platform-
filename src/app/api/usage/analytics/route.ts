@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
-import { getAdminClient, getQuota, quotaPeriodUTC } from '@/lib/token-usage'
+import { getAdminClient, quotaPeriodUTC } from '@/lib/token-usage'
+import { getBudgetStatus, weekStartUTC, nextResetUTC } from '@/lib/budget'
 
 export async function GET() {
   try {
@@ -11,8 +12,10 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const quota = await getQuota(user.id)
-    const { week_start, resets_at } = quotaPeriodUTC()
+    // Authoritative weekly COST budget. Token logs below are telemetry only.
+    const quota = await getBudgetStatus(user.id)
+    const week_start = weekStartUTC().toISOString()
+    const resets_at = nextResetUTC().toISOString()
 
     const now = new Date()
     const resetDate = new Date(resets_at)
@@ -38,7 +41,7 @@ export async function GET() {
 
     const used = Number(quota.used_tokens || 0)
 
-    // Real 24-hour UTC distribution from actual usage rows
+    // Real 24-hour UTC distribution from actual usage rows (analytics only)
     const hourBuckets = new Array<number>(24).fill(0)
     const hourRequests = new Array<number>(24).fill(0)
     const weekStartMs = new Date(week_start).getTime()
@@ -96,11 +99,7 @@ export async function GET() {
       .slice(0, 6)
 
     return NextResponse.json({
-      quota: {
-        ...quota,
-        used_tokens: used,
-        remaining_tokens: quota.remaining_tokens ?? Math.max(0, (quota.total_quota || 0) - used),
-      },
+      quota,
       totalCalls: usageRows.length,
       reset: {
         week_start,

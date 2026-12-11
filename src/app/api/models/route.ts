@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import fs from 'fs'
 import path from 'path'
+import { withoutRetiredModels } from '@/lib/retired-models'
 
 type ModelEntry = {
   id: string
@@ -26,7 +27,7 @@ function loadStaticCatalog(): ModelEntry[] {
   if (!fs.existsSync(filePath)) return []
   const fileData = fs.readFileSync(filePath, 'utf8')
   const json = JSON.parse(fileData.replace(/^\uFEFF/, ''))
-  cachedCatalog = (Array.isArray(json) ? json : []).map((m: any) => ({
+  cachedCatalog = withoutRetiredModels(Array.isArray(json) ? json : []).map((m: any) => ({
     id: m.id || m.name,
     name: m.name || m.id,
     family: m.family || 'general',
@@ -60,7 +61,7 @@ export async function GET() {
           const omniData = await omniRes.json()
           const rawList = omniData.data || omniData.models || []
           if (rawList.length > 0) {
-            const models: ModelEntry[] = rawList.map((m: any) => ({
+            const models: ModelEntry[] = withoutRetiredModels(rawList).map((m: any) => ({
               id: m.id || m.name,
               name: m.name || m.id,
               family: m.family || 'general',
@@ -89,9 +90,10 @@ export async function GET() {
         if (agentRes.ok) {
           const agentData = await agentRes.json()
           if (agentData.models && agentData.models.length > 0) {
-            cachedLive = { at: Date.now(), models: agentData.models }
+            const models: ModelEntry[] = withoutRetiredModels(agentData.models)
+            cachedLive = { at: Date.now(), models }
             return NextResponse.json(
-              { success: true, models: agentData.models, count: agentData.models.length },
+              { success: true, models, count: models.length },
               { headers: CACHE_HEADERS }
             )
           }

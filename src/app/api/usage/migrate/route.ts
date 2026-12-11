@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { resolveGatewayCaller, resolveOwnerId } from '@/lib/gateway'
-import { getQuota, recordTokenUsage, hasTokenMigration, isRealUser } from '@/lib/token-usage'
+import { getBudgetStatus } from '@/lib/budget'
+import { recordTokenUsage, hasTokenMigration, isRealUser } from '@/lib/token-usage'
 
 const MAX_MIGRATION_TOKENS = 50_000_000
 
@@ -31,11 +32,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
   }
   if (await hasTokenMigration(userId)) {
-    return NextResponse.json({ migrated: false, reason: 'already-migrated', quota: await getQuota(userId) })
+    return NextResponse.json({ migrated: false, reason: 'already-migrated', quota: await getBudgetStatus(userId) })
   }
   if (total > 0) {
     // Stored as prompt tokens so prompt+completion (=total) stays exact.
     await recordTokenUsage(userId, { model: 'migration', prompt: total, completion: 0 })
   }
-  return NextResponse.json({ migrated: true, quota: await getQuota(userId) })
+  return NextResponse.json({ migrated: true, quota: await getBudgetStatus(userId) })
 }
