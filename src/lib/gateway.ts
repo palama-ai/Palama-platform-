@@ -251,6 +251,7 @@ export async function forwardToGateway(
       method: init.method || 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: init.body,
+      redirect: 'manual',
       signal: AbortSignal.timeout(120_000),
     })
   } catch {
@@ -263,6 +264,16 @@ export async function forwardToGateway(
       { error: 'The model gateway did not respond. Please try again.' },
       { status: 502 }
     )
+  }
+  if ([301, 302, 303, 307, 308].includes(upstream.status)) {
+    void upstream.body?.cancel().catch(() => {})
+    if (budgetRequestId) {
+      await settleBudget(budgetRequestId, reservedUSD, 0, 0, loggedModel, app).catch(() => {})
+    }
+    return NextResponse.json({ error: {
+      code: 'upstream_api_redirect',
+      message: 'The upstream gateway redirected the request. Check the configured API base URL.',
+    } }, { status: 502 })
   }
   let text = ''
   try {
@@ -279,11 +290,21 @@ export async function forwardToGateway(
     )
   }
   const providerFinishedAt = performance.now()
+  const contentType = upstream.headers.get('content-type') || 'application/json'
+  if (/^\s*</.test(text)) {
+    if (budgetRequestId) {
+      await settleBudget(budgetRequestId, upstream.ok ? reservedUSD : 0, 0, 0, loggedModel, app).catch(() => {})
+    }
+    return NextResponse.json({ error: {
+      code: 'upstream_non_api_response',
+      message: 'The upstream gateway returned a web page. Check the configured API base URL.',
+    } }, { status: 502 })
+  }
   // ── Settle with the actual cost, then record tokens as telemetry ──
   let usage: ExtractedUsage | null = null
   if (upstream.ok) {
     try {
-      usage = extractGatewayUsage(text, upstream.headers.get('content-type') || '', init.body || '')
+      usage = extractGatewayUsage(text, contentType, init.body || '')
     } catch {}
     const hasUsage = !!usage && (usage.prompt > 0 || usage.completion > 0)
     const actual = hasUsage
@@ -313,6 +334,12 @@ export async function forwardToGateway(
       const { error } = JSON.parse(text)
       providerMessage = typeof error === 'string' ? error : error?.message
     } catch {}
+    if (typeof providerMessage === 'string' && /upstream returned a non-json body/i.test(providerMessage)) {
+      return NextResponse.json({ error: {
+        code: 'provider_account_non_json',
+        message: 'The provider account returned a non-JSON response. Check its API base URL in the upstream gateway.',
+      } }, { status: 502 })
+    }
     if (typeof providerMessage === 'string' && /no endpoints found for\b/i.test(providerMessage)) {
       return NextResponse.json({
         error: {
@@ -325,7 +352,7 @@ export async function forwardToGateway(
   return new NextResponse(text, {
     status: upstream.status,
     headers: {
-      'Content-Type': upstream.headers.get('content-type') || 'application/json',
+      'Content-Type': contentType,
       'Server-Timing': [
         `gateway_prepare;dur=${Math.round(providerStartedAt - startedAt)}`,
         `provider;dur=${Math.round(providerFinishedAt - providerStartedAt)}`,
