@@ -97,7 +97,7 @@ export default function DesktopAuthPage() {
 
   const handleSwitchAccount = async () => {
     setError(null);
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     setEmail(null);
     setStatus("login");
   };

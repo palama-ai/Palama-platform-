@@ -7,6 +7,22 @@ export async function updateSession(request: NextRequest) {
   })
 
   const pathname = request.nextUrl.pathname
+  if (pathname === '/auth/callback' || pathname === '/auth/desktop' || pathname === '/auth/browser') {
+    // The callback exchanges its own code. The handoff pages read the session
+    // in the browser, so the proxy must not rotate the same token on entry.
+    supabaseResponse.headers.set('Cache-Control', 'private, no-store')
+    return supabaseResponse
+  }
+
+  function redirectWithSession(url: URL) {
+    const response = NextResponse.redirect(url)
+    for (const cookie of supabaseResponse.cookies.getAll()) response.cookies.set(cookie)
+    for (const name of ['Cache-Control', 'Expires', 'Pragma']) {
+      const value = supabaseResponse.headers.get(name)
+      if (value) response.headers.set(name, value)
+    }
+    return response
+  }
 
   // Short-circuit when no Supabase session cookies are present:
   // avoids hammering Supabase Auth on unauthenticated requests during traffic spikes.
@@ -63,7 +79,7 @@ export async function updateSession(request: NextRequest) {
         getAll() {
           return request.cookies.getAll()
         },
-        setAll(cookiesToSet) {
+          setAll(cookiesToSet, cacheHeaders) {
           cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
           supabaseResponse = NextResponse.next({
             request,
@@ -71,6 +87,9 @@ export async function updateSession(request: NextRequest) {
           cookiesToSet.forEach(({ name, value, options }) =>
             supabaseResponse.cookies.set(name, value, options)
           )
+            for (const [name, value] of Object.entries(cacheHeaders ?? {})) {
+              supabaseResponse.headers.set(name, value)
+            }
         },
       },
     }
@@ -94,7 +113,7 @@ export async function updateSession(request: NextRequest) {
     const url = request.nextUrl.clone()
     url.pathname = '/auth/login'
     url.searchParams.set('next', pathname + (request.nextUrl.search || ''))
-    return NextResponse.redirect(url)
+    return redirectWithSession(url)
   }
 
   // If user is logged in, prevent accessing login/signup auth pages (redirect to dashboard).
@@ -117,7 +136,7 @@ export async function updateSession(request: NextRequest) {
       url.pathname = '/dashboard'
       url.search = ''
     }
-    return NextResponse.redirect(url)
+    return redirectWithSession(url)
   }
 
   return supabaseResponse

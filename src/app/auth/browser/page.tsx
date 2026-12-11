@@ -193,7 +193,7 @@ function BrowserAuthContent() {
   const handleSwitchAccount = async () => {
     setError(null);
     setHandoffUrl(null);
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     setEmail(null);
     setUsedPercent(null);
     setStatus("login");
