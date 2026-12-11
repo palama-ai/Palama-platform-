@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
-import { resolveGatewayCaller, resolveOwnerId, forwardToGateway } from '@/lib/gateway'
+import { resolveGatewayCaller, resolveOwnerId, forwardToGateway, type GatewayCaller } from '@/lib/gateway'
 import { assertApprovedAccess } from '@/lib/waitlist'
 import { isRetiredAgnesModel } from '@/lib/retired-models'
+import { jsonBodyError, MODEL_REQUEST_LIMIT, readBoundedBody, withBufferedRequestSlot } from '@/lib/bounded-body'
 
 /**
  * POST /api/images/generations — image generation via Palama.
@@ -20,15 +21,19 @@ export async function POST(request: Request) {
   if (!access.allowed) {
     return NextResponse.json({ error: access.message, code: access.code }, { status: access.httpStatus })
   }
+  return withBufferedRequestSlot(() => handleImage(request, caller))
+}
+
+async function handleImage(request: Request, caller: NonNullable<GatewayCaller>) {
   let body = ''
   try {
-    const payload = await request.json()
+    body = await readBoundedBody(request, MODEL_REQUEST_LIMIT)
+    const payload = JSON.parse(body)
     if (isRetiredAgnesModel(payload?.model)) {
       return NextResponse.json({ error: { code: 'model_not_available', message: 'This model has been retired.' } }, { status: 400 })
     }
-    body = JSON.stringify(payload)
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
+  } catch (error) {
+    return jsonBodyError(error)
   }
 
   return forwardToGateway('/images/generations', { method: 'POST', body, caller })

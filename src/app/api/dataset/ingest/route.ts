@@ -3,6 +3,7 @@ import { createClient } from '@/utils/supabase/server'
 import { validateApiKey } from '@/lib/api-keys'
 import { resolveGatewayCaller, resolveOwnerId } from '@/lib/gateway'
 import { getAdminClient, isRealUser } from '@/lib/token-usage'
+import { DATASET_REQUEST_LIMIT, jsonBodyError, readBoundedBody, withBufferedRequestSlot } from '@/lib/bounded-body'
 
 const ALLOWED_KINDS = new Set(['task', 'thinking', 'action', 'complete', 'error'])
 const MAX_TEXT = 6000
@@ -77,13 +78,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
   }
+  return withBufferedRequestSlot(() => handleIngest(request, ownerId))
+}
 
+async function handleIngest(request: Request, ownerId: string) {
   // ── Parse + clean ──
   let body: any = null
   try {
-    body = await request.json()
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
+    body = JSON.parse(await readBoundedBody(request, DATASET_REQUEST_LIMIT))
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new SyntaxError('Expected a JSON object')
+  } catch (error) {
+    return jsonBodyError(error)
   }
 
   const taskId = String(body.task_id || '').slice(0, 128)

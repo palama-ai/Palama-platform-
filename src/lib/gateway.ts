@@ -1,5 +1,6 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
 import { headers as nextHeaders } from 'next/headers'
+import type { User } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
 import { validateApiKey, logApiUsage } from '@/lib/api-keys'
 import { recordTokenUsage, extractGatewayUsage, isRealUser, type ExtractedUsage } from '@/lib/token-usage'
@@ -18,11 +19,12 @@ import {
 } from '@/lib/budget'
 import { checkRateLimit, verifyInternalKey } from '@/lib/security'
 import { assertApprovedAccess } from '@/lib/waitlist'
+import { BodyTooLargeError, MODEL_RESPONSE_LIMIT, readBoundedBody } from '@/lib/bounded-body'
 
 export type GatewayCaller =
-  | { kind: 'session'; userId: string }
+  | { kind: 'session'; userId: string; verifiedUser?: User }
   | { kind: 'api-key'; userId: string }
-  | { kind: 'engine'; ownerId: string }
+  | { kind: 'engine'; ownerId: string; verifiedUser?: User }
   | null;
 
 /**
@@ -37,7 +39,7 @@ export async function resolveGatewayCaller(request: Request): Promise<GatewayCal
   if (supabase) {
     try {
       const { data: { user } } = await supabase.auth.getUser()
-      if (user) return { kind: 'session', userId: user.id }
+      if (user) return { kind: 'session', userId: user.id, verifiedUser: user }
     } catch {}
   }
 
@@ -55,19 +57,16 @@ export async function resolveGatewayCaller(request: Request): Promise<GatewayCal
       if (!rawOwner) return null
       const userToken = (request.headers.get('x-palama-user-token') || '').trim()
       if (!userToken) return null
-      let provenUserId = ''
+      let verifiedUser: User | null = null
       try {
-        const { data } = await createClient().then((c) => c.auth.getUser(userToken))
-        provenUserId = data?.user?.id || ''
+        const { data } = await (supabase ?? await createClient()).auth.getUser(userToken)
+        verifiedUser = data?.user ?? null
       } catch {}
-      if (!provenUserId) {
-        const keyOwner = await validateApiKey(userToken)
-        provenUserId = keyOwner?.userId || ''
+      if (verifiedUser) {
+        return verifiedUser.id === rawOwner ? { kind: 'engine', ownerId: owner, verifiedUser } : null
       }
-      if (provenUserId && provenUserId === rawOwner) {
-        return { kind: 'engine', ownerId: owner }
-      }
-      return null
+      const keyOwner = await validateApiKey(userToken)
+      return keyOwner?.userId === rawOwner ? { kind: 'engine', ownerId: owner } : null
     }
     const owner = await validateApiKey(bearer)
     if (owner) return { kind: 'api-key', userId: owner.userId }
@@ -76,7 +75,7 @@ export async function resolveGatewayCaller(request: Request): Promise<GatewayCal
     if (bearer.split('.').length === 3 && supabase) {
       try {
         const { data: { user } } = await supabase.auth.getUser(bearer)
-        if (user) return { kind: 'session', userId: user.id }
+        if (user) return { kind: 'session', userId: user.id, verifiedUser: user }
       } catch {}
     }
     return null
@@ -141,6 +140,7 @@ export async function forwardToGateway(
     app?: BudgetApp;
   }
 ): Promise<Response> {
+  const startedAt = performance.now()
   const { base, key } = gatewayConfig()
   if (!base || !key) {
     return NextResponse.json(
@@ -155,12 +155,10 @@ export async function forwardToGateway(
       { status: 401 }
     )
   }
-  // Engine callers present their own owner string: verify it is a REAL login.
-  // (The internal key ships inside the desktop app, so prefix checks alone
-  // would allow minting fresh sb:<random-uuid> identities with new budgets.)
-  // Unverifiable (DB down) also fails closed — the reservation below would
-  // block anyway, but reject early with a clear 401.
-  if (init.caller.kind === 'engine') {
+  const verifiedUser = 'verifiedUser' in init.caller ? init.caller.verifiedUser : undefined
+  // A Supabase-verified identity already proves the owner exists. Engine
+  // callers authenticated with an API key still need the separate lookup.
+  if (init.caller.kind === 'engine' && !verifiedUser) {
     try {
       const real = await isRealUser(ownerId)
       if (real !== true) {
@@ -176,7 +174,7 @@ export async function forwardToGateway(
       )
     }
   }
-  const access = await assertApprovedAccess(ownerId)
+  const access = await assertApprovedAccess(ownerId, verifiedUser)
   if (!access.allowed) {
     return NextResponse.json(
       { error: access.message, code: access.code },
@@ -208,21 +206,18 @@ export async function forwardToGateway(
       init.body = JSON.stringify(bodyObj)
     }
   }
-  await logApiUsage(ownerId, `gateway:${path}`, loggedModel)
-  const app = await resolveBudgetApp(init.app)
+  after(() => logApiUsage(ownerId, `gateway:${path}`, loggedModel))
 
   // ── Weekly cost budget (server-side, tamper-proof) ──
   // Reserve BEFORE the upstream call: Postgres locks the account's weekly row,
   // so two concurrent tasks cannot both spend the same remaining balance.
   let budgetRequestId: string | null = null
   let reservedUSD = 0
-  let prices: Map<string, ModelPrice> | null = null
+  const [app, prices] = await Promise.all([
+    resolveBudgetApp(init.app),
+    init.method === 'GET' ? null : getModelPrices().catch((): Map<string, ModelPrice> | null => null),
+  ])
   if (init.method !== 'GET') {
-    try {
-      prices = await getModelPrices()
-    } catch {
-      prices = null // cost helpers fall back to built-in conservative prices
-    }
     budgetRequestId = newBudgetRequestId()
     // Image generation is billed at a fixed estimate per image, not text tokens.
     reservedUSD =
@@ -249,6 +244,7 @@ export async function forwardToGateway(
     }
   }
 
+  const providerStartedAt = performance.now()
   let upstream: Response
   try {
     upstream = await fetch(`${base}${path}`, {
@@ -270,16 +266,19 @@ export async function forwardToGateway(
   }
   let text = ''
   try {
-    text = await upstream.text()
-  } catch {
+    text = await readBoundedBody(upstream, MODEL_RESPONSE_LIMIT)
+  } catch (error) {
     if (budgetRequestId) {
       await settleBudget(budgetRequestId, reservedUSD, 0, 0, loggedModel, app).catch(() => {})
     }
     return NextResponse.json(
-      { error: 'The model gateway returned an unreadable response. Please try again.' },
+      { error: error instanceof BodyTooLargeError
+        ? 'The model gateway response exceeded the size limit. Request a smaller output.'
+        : 'The model gateway returned an unreadable response. Please try again.' },
       { status: 502 }
     )
   }
+  const providerFinishedAt = performance.now()
   // ── Settle with the actual cost, then record tokens as telemetry ──
   let usage: ExtractedUsage | null = null
   if (upstream.ok) {
@@ -300,17 +299,38 @@ export async function forwardToGateway(
         app
       ).catch(() => {})
     }
-    if (hasUsage) {
-      try {
-        await recordTokenUsage(ownerId, { model: loggedModel, ...usage! })
-      } catch {}
+    if (usage && hasUsage) {
+      const tokenUsage = { model: loggedModel, ...usage }
+      after(() => recordTokenUsage(ownerId, tokenUsage))
     }
   } else if (budgetRequestId) {
     // Rejected by the provider: nothing was charged upstream, release the hold.
     await settleBudget(budgetRequestId, 0, 0, 0, loggedModel, app).catch(() => {})
   }
+  if (!upstream.ok && path === '/chat/completions') {
+    let providerMessage: unknown
+    try {
+      const { error } = JSON.parse(text)
+      providerMessage = typeof error === 'string' ? error : error?.message
+    } catch {}
+    if (typeof providerMessage === 'string' && /no endpoints found for\b/i.test(providerMessage)) {
+      return NextResponse.json({
+        error: {
+          code: 'model_not_available',
+          message: 'The selected model has no provider endpoint available to Palama. Choose another model.',
+        },
+      }, { status: 404 })
+    }
+  }
   return new NextResponse(text, {
     status: upstream.status,
-    headers: { 'Content-Type': upstream.headers.get('content-type') || 'application/json' },
+    headers: {
+      'Content-Type': upstream.headers.get('content-type') || 'application/json',
+      'Server-Timing': [
+        `gateway_prepare;dur=${Math.round(providerStartedAt - startedAt)}`,
+        `provider;dur=${Math.round(providerFinishedAt - providerStartedAt)}`,
+        `gateway_finish;dur=${Math.round(performance.now() - providerFinishedAt)}`,
+      ].join(', '),
+    },
   })
 }

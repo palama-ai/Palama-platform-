@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
-import { resolveGatewayCaller, forwardToGateway } from '@/lib/gateway'
+import { resolveGatewayCaller, forwardToGateway, type GatewayCaller } from '@/lib/gateway'
 import { withoutRetiredModels } from '@/lib/retired-models'
+import { withBufferedRequestSlot } from '@/lib/bounded-body'
 
 /** GET /api/v1/models — OpenAI-shaped model catalog via Palama. */
 export async function GET(request: Request) {
@@ -8,6 +9,10 @@ export async function GET(request: Request) {
   if (!caller) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+  return withBufferedRequestSlot(() => handleModels(caller))
+}
+
+async function handleModels(caller: NonNullable<GatewayCaller>) {
   const response = await forwardToGateway('/models', { method: 'GET', caller })
   if (!response.ok) return response
   const catalog = await response.json()

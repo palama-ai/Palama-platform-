@@ -91,7 +91,8 @@ export function assertSafeTrustedBaseUrl(rawUrl: string): string {
 
 /* ---- Lightweight per-worker fixed-window rate limiter ---- */
 type Bucket = { count: number; resetAt: number }
-const g = globalThis as unknown as { __palamaPlatRate?: Map<string, Bucket> }
+const MAX_RATE_BUCKETS = 5000
+const g = globalThis as unknown as { __palamaPlatRate?: Map<string, Bucket>; __palamaRateSweepAt?: number }
 const buckets = (g.__palamaPlatRate ??= new Map<string, Bucket>())
 
 export function clientIdentifier(req: Request): string {
@@ -102,13 +103,17 @@ export function clientIdentifier(req: Request): string {
 
 export function checkRateLimit(bucketKey: string, limit: number, windowMs: number): { allowed: boolean; retryAfterSec: number } {
   const now = Date.now()
-  if (buckets.size > 5000) {
+  if (buckets.size >= MAX_RATE_BUCKETS && now >= (g.__palamaRateSweepAt ?? 0)) {
+    g.__palamaRateSweepAt = now + 1000
     for (const [k, v] of buckets.entries()) {
       if (v.resetAt <= now) buckets.delete(k)
     }
   }
   const existing = buckets.get(bucketKey)
   if (!existing || existing.resetAt <= now) {
+    if (!existing && buckets.size >= MAX_RATE_BUCKETS) {
+      return { allowed: false, retryAfterSec: 1 }
+    }
     buckets.set(bucketKey, { count: 1, resetAt: now + windowMs })
     return { allowed: true, retryAfterSec: Math.ceil(windowMs / 1000) }
   }

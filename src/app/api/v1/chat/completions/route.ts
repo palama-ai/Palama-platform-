@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
-import { resolveGatewayCaller, forwardToGateway } from '@/lib/gateway'
+import { resolveGatewayCaller, forwardToGateway, type GatewayCaller } from '@/lib/gateway'
 import { isRetiredAgnesModel } from '@/lib/retired-models'
+import { jsonBodyError, MODEL_REQUEST_LIMIT, readBoundedBody, withBufferedRequestSlot } from '@/lib/bounded-body'
 
 /**
  * POST /api/v1/chat/completions — OpenAI-compatible chat via Palama.
@@ -15,15 +16,19 @@ export async function POST(request: Request) {
   if (!caller) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+  return withBufferedRequestSlot(() => handleChat(request, caller))
+}
+
+async function handleChat(request: Request, caller: NonNullable<GatewayCaller>) {
   let body = ''
   try {
-    const payload = await request.json()
+    body = await readBoundedBody(request, MODEL_REQUEST_LIMIT)
+    const payload = JSON.parse(body)
     if (isRetiredAgnesModel(payload?.model)) {
       return NextResponse.json({ error: { code: 'model_not_available', message: 'This model has been retired.' } }, { status: 400 })
     }
-    body = JSON.stringify(payload)
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
+  } catch (error) {
+    return jsonBodyError(error)
   }
   return forwardToGateway('/chat/completions', { method: 'POST', body, caller })
 }
