@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Terminal,
   ArrowUp,
+  ArrowUpRight,
 } from "lucide-react";
 
 const ECOSYSTEM_TOOLS = [
@@ -62,11 +63,33 @@ export default function HomeShowcaseSections() {
         }
         .hm-sub {
           font-size: 0.92rem;
-          color: #8a8a93;
+          color: #aaaab3;
           line-height: 1.6;
-          max-width: 500px;
+          max-width: 694px;
+          text-wrap: pretty;
           margin: 0 auto;
         }
+        .hm-sub strong {color: #dedee4; font-weight: 500}
+        .hm-examples, .hm-company a {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          font-size: .88rem;
+          font-weight: 500;
+          color: #99c2ff;
+        }
+        .hm-examples {margin-top: 28px}
+        .hm-examples:hover, .hm-company a:hover {text-decoration: underline; text-underline-offset: 4px}
+        .hm-company {
+          border-top: 1px solid #262629;
+          padding: 48px 0 58px;
+          display: flex;
+          gap: 24px;
+          justify-content: space-between;
+          flex-wrap: wrap;
+        }
+        .hm-company h2 {font-size: clamp(1.35rem, 3vw, 1.85rem); font-weight: 550; letter-spacing: -.035em}
+        .hm-company p {max-width: 530px; line-height: 1.7; font-size: .95rem; color: #aaaab3}
         .hm-intro-grid {
           display: grid;
           grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -187,9 +210,11 @@ export default function HomeShowcaseSections() {
       {/* ═══════════════════════════════════════════════════════════════ */}
       <section style={{ padding: "84px 0" }}>
         <div className="hm-wrap" style={{ textAlign: "center" }}>
-          <h2 className="hm-h2">What is Palama ?</h2>
+          <h2 className="hm-h2">Meet Palama, your desktop AI assistant</h2>
           <p className="hm-sub">
-            An execution-first desktop co-worker built beyond the chat box — operating browsers, apps, files, and terminal workflows natively on Windows.
+            Built for focused work beyond the chat box, Palama can plan tasks and operate connected apps,
+            browser sessions, files, and terminal workflows. Its combination of <strong>AI desktop assistant</strong> features
+            and <strong>AI agent software</strong> helps streamline everyday digital work.
           </p>
 
           <div className="hm-intro-grid">
@@ -224,20 +249,22 @@ export default function HomeShowcaseSections() {
       {/* ═══════════════════════════════════════════════════════════════ */}
       <section style={{ padding: "76px 0" }}>
         <div className="hm-wrap" style={{ textAlign: "center" }}>
-          <h2 className="hm-h2">How it Works</h2>
+          <h2 className="hm-h2">One workspace for connected workflows</h2>
           <p className="hm-sub">
-            Connect your tools, describe your goal once, and inspect every desktop step cleanly.
+            Use <strong>AI automation software</strong> and <strong>desktop automation software</strong> to coordinate
+            desktop tasks, while <strong>browser automation software</strong> supports web-based actions.
+            Palama brings these capabilities together as <strong>AI workflow automation</strong> for work that spans multiple tools.
           </p>
 
-          <div className="hm-how-grid">
+          <div className="hm-how-grid" role="list">
             {/* Card 1: Connect Workspace — Interactive Glossy Stack */}
-            <div className="hm-glass-card hm-how-card" style={{ paddingBottom: 18 }}>
+            <div className="hm-glass-card hm-how-card" role="listitem" style={{ paddingBottom: 18 }}>
               <div>
                 <h3 style={{ fontSize: "1.06rem", fontWeight: 600, color: "#ffffff", margin: "0 0 8px" }}>
                   Connect Workspace
                 </h3>
                 <p style={{ fontSize: "0.79rem", color: "#8a8a93", lineHeight: 1.5, margin: 0 }}>
-                  Link Gmail, Google Drive, Notion, or local terminal safely.
+                  Connect services such as Gmail, Google Drive, and Notion, or use a local terminal.
                 </p>
               </div>
               <div
@@ -293,13 +320,13 @@ export default function HomeShowcaseSections() {
             </div>
 
             {/* Card 3: Plan + Execute — Multi-Facet 3D Isometric Sculpture */}
-            <div className="hm-glass-card hm-how-card" style={{ paddingBottom: 18 }}>
+            <div className="hm-glass-card hm-how-card" role="listitem" style={{ paddingBottom: 18 }}>
               <div>
                 <h3 style={{ fontSize: "1.06rem", fontWeight: 600, color: "#ffffff", margin: "0 0 8px" }}>
                   Plan + Execute
                 </h3>
                 <p style={{ fontSize: "0.79rem", color: "#8a8a93", lineHeight: 1.5, margin: 0 }}>
-                  Describe your goal once — Palama plans and operates apps.
+                  Describe a goal once and let Palama plan and carry out the task.
                 </p>
               </div>
               <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, marginTop: 10 }}>
@@ -373,13 +400,13 @@ export default function HomeShowcaseSections() {
             </div>
 
             {/* Card 4: Inspect Output — Flush Glossy Terminal Frame */}
-            <div className="hm-glass-card hm-how-card" style={{ paddingBottom: 0 }}>
+            <div className="hm-glass-card hm-how-card" role="listitem" style={{ paddingBottom: 0 }}>
               <div>
                 <h3 style={{ fontSize: "1.06rem", fontWeight: 600, color: "#ffffff", margin: "0 0 8px" }}>
                   Inspect Output
                 </h3>
                 <p style={{ fontSize: "0.79rem", color: "#8a8a93", lineHeight: 1.5, margin: 0 }}>
-                  Verify terminal runs, file diffs, and browser actions live.
+                  Review browser actions, terminal runs, and file changes as work progresses.
                 </p>
               </div>
               <div
@@ -424,10 +451,13 @@ export default function HomeShowcaseSections() {
       {/* ═══════════════════════════════════════════════════════════════ */}
       <section style={{ padding: "76px 0 96px" }}>
         <div className="hm-wrap" style={{ textAlign: "center" }}>
-          <h2 className="hm-h2">What we provide?</h2>
+          <h2 className="hm-h2">Designed for deliberate execution</h2>
           <p className="hm-sub">
-            Palama unites browser automation, local file context, and multi-model intelligence inside one calm workstation.
+            Palama combines <strong>AI co-worker software</strong> capabilities with an <strong>autonomous AI assistant</strong> approach.
+            It can take action across connected tools while keeping the workflow visible for review.
+            Use <strong>AI task automation</strong> to reduce repetitive steps, and an <strong>AI browser agent</strong> to assist with web navigation.
           </p>
+          <Link href="/use-cases" className="hm-examples">Explore use cases <ArrowUpRight size={16} /></Link>
 
           {/* Top 3 Bento Cards */}
           <div className="hm-bento-top">
@@ -718,6 +748,15 @@ export default function HomeShowcaseSections() {
           </div>
         </div>
       </section>
+      <div className="hm-wrap">
+        <section className="hm-company">
+          <h2>Built by Palamalab in Rabat</h2>
+          <p>
+            Palamalab is a software and automation company based at 5 Rue Tajmouati, Rabat, Morocco.
+            For information about Palama, contact <a href="mailto:office@palamalab.com">office@palamalab.com</a>.
+          </p>
+        </section>
+      </div>
     </div>
   );
 }

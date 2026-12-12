@@ -13,7 +13,7 @@ import {
   newBudgetRequestId,
   normalizeBudgetApp,
   MAX_COMPLETION_TOKENS,
-  IMAGE_GEN_COST_USD,
+  imageCostUSD,
   type BudgetApp,
   type ModelPrice,
 } from '@/lib/budget'
@@ -123,6 +123,19 @@ function usd(value: number): string {
   return `$${Number(value || 0).toFixed(4)}`
 }
 
+function countImageOutputs(text: string): number {
+  try {
+    const result = JSON.parse(text)
+    if (result?.error || !Array.isArray(result?.data)) return 0
+    return result.data.filter((item: { b64_json?: string; url?: string }) =>
+      (typeof item?.b64_json === 'string' && item.b64_json.trim()) ||
+      (typeof item?.url === 'string' && item.url.trim())
+    ).length
+  } catch {
+    return 0
+  }
+}
+
 /**
  * Forward a request to the upstream model gateway with the server-side key.
  * Returns a passthrough Response (status + body preserved).
@@ -138,6 +151,7 @@ export async function forwardToGateway(
     body?: string;
     caller: Exclude<GatewayCaller, null>;
     app?: BudgetApp;
+    mediaReservationUSD?: number;
   }
 ): Promise<Response> {
   const startedAt = performance.now()
@@ -206,6 +220,12 @@ export async function forwardToGateway(
       init.body = JSON.stringify(bodyObj)
     }
   }
+  const isImage = path === '/images/generations'
+  const imageCount = isImage ? (parsedBody as { n?: unknown } | null)?.n : undefined
+  const requested = imageCount === undefined ? 1 : imageCount
+  if (typeof requested !== 'number' || !Number.isSafeInteger(requested) || requested < 1) {
+    return NextResponse.json({ error: 'n must be a positive integer' }, { status: 400 })
+  }
   after(() => logApiUsage(ownerId, `gateway:${path}`, loggedModel))
 
   // ── Weekly cost budget (server-side, tamper-proof) ──
@@ -215,15 +235,15 @@ export async function forwardToGateway(
   let reservedUSD = 0
   const [app, prices] = await Promise.all([
     resolveBudgetApp(init.app),
-    init.method === 'GET' ? null : getModelPrices().catch((): Map<string, ModelPrice> | null => null),
+    init.method === 'GET' || init.mediaReservationUSD || isImage
+      ? null : getModelPrices().catch((): Map<string, ModelPrice> | null => null),
   ])
   if (init.method !== 'GET') {
     budgetRequestId = newBudgetRequestId()
     // Image generation is billed at a fixed estimate per image, not text tokens.
-    reservedUSD =
-      path === '/images/generations'
-        ? IMAGE_GEN_COST_USD
-        : estimateRequestCost(loggedModel, init.body || '', prices ?? undefined)
+    reservedUSD = isImage
+      ? imageCostUSD(loggedModel, requested)
+      : init.mediaReservationUSD ?? estimateRequestCost(loggedModel, init.body || '', prices ?? undefined)
     const reservation = await reserveBudget(ownerId, reservedUSD, budgetRequestId, loggedModel, app)
     if (!reservation.allowed) {
       const quota = reservation.quota
@@ -249,16 +269,16 @@ export async function forwardToGateway(
   try {
     upstream = await fetch(`${base}${path}`, {
       method: init.method || 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}`,
+        ...(path.startsWith('/videos/upscale') ? { 'x-palama-owner': ownerId } : {}) },
       body: init.body,
       redirect: 'manual',
       signal: AbortSignal.timeout(120_000),
     })
   } catch {
-    // The provider may still have charged us — settle with the reserved amount
-    // so the hold can never leak and block the account forever.
+    // No image output reached the gateway. Release its reservation.
     if (budgetRequestId) {
-      await settleBudget(budgetRequestId, reservedUSD, 0, 0, loggedModel, app).catch(() => {})
+      await settleBudget(budgetRequestId, isImage ? 0 : reservedUSD, 0, 0, loggedModel, app).catch(() => {})
     }
     return NextResponse.json(
       { error: 'The model gateway did not respond. Please try again.' },
@@ -268,7 +288,7 @@ export async function forwardToGateway(
   if ([301, 302, 303, 307, 308].includes(upstream.status)) {
     void upstream.body?.cancel().catch(() => {})
     if (budgetRequestId) {
-      await settleBudget(budgetRequestId, reservedUSD, 0, 0, loggedModel, app).catch(() => {})
+      await settleBudget(budgetRequestId, isImage ? 0 : reservedUSD, 0, 0, loggedModel, app).catch(() => {})
     }
     return NextResponse.json({ error: {
       code: 'upstream_api_redirect',
@@ -280,7 +300,7 @@ export async function forwardToGateway(
     text = await readBoundedBody(upstream, MODEL_RESPONSE_LIMIT)
   } catch (error) {
     if (budgetRequestId) {
-      await settleBudget(budgetRequestId, reservedUSD, 0, 0, loggedModel, app).catch(() => {})
+      await settleBudget(budgetRequestId, isImage ? 0 : reservedUSD, 0, 0, loggedModel, app).catch(() => {})
     }
     return NextResponse.json(
       { error: error instanceof BodyTooLargeError
@@ -293,7 +313,7 @@ export async function forwardToGateway(
   const contentType = upstream.headers.get('content-type') || 'application/json'
   if (/^\s*</.test(text)) {
     if (budgetRequestId) {
-      await settleBudget(budgetRequestId, upstream.ok ? reservedUSD : 0, 0, 0, loggedModel, app).catch(() => {})
+      await settleBudget(budgetRequestId, upstream.ok && !isImage ? reservedUSD : 0, 0, 0, loggedModel, app).catch(() => {})
     }
     return NextResponse.json({ error: {
       code: 'upstream_non_api_response',
@@ -302,7 +322,22 @@ export async function forwardToGateway(
   }
   // ── Settle with the actual cost, then record tokens as telemetry ──
   let usage: ExtractedUsage | null = null
-  if (upstream.ok) {
+  if (upstream.ok && isImage && budgetRequestId) {
+    const delivered = Math.min(requested, countImageOutputs(text))
+    const amount = imageCostUSD(loggedModel, delivered)
+    // A repeated settlement with the same ID is idempotent in Postgres.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const settled = await settleBudget(budgetRequestId, amount, 0, 0, loggedModel, app)
+      if (settled.ok || settled.status === 'already_settled') break
+      if (attempt === 1) console.error('Image budget settlement failed', budgetRequestId, settled.status)
+    }
+    if (!delivered) {
+      return NextResponse.json({ error: 'No image output was returned.' }, { status: 502 })
+    }
+  } else if (upstream.ok && init.mediaReservationUSD) {
+    // Media has per-output pricing. Never treat a video data URL as text tokens.
+    if (budgetRequestId) await settleBudget(budgetRequestId, reservedUSD, 0, 0, loggedModel, app).catch(() => {})
+  } else if (upstream.ok && init.method !== 'GET') {
     try {
       usage = extractGatewayUsage(text, contentType, init.body || '')
     } catch {}

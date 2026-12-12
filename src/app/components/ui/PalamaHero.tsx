@@ -58,9 +58,8 @@ export default function PalamaHero() {
               margin: "0 0 14px",
             }}
           >
-            One quiet co-worker
-            <br />
-            for everything you build.
+            One quiet co-worker <br />
+            for everything you build
           </motion.h1>
 
           <motion.p
@@ -71,13 +70,15 @@ export default function PalamaHero() {
               fontSize: "0.96rem",
               lineHeight: 1.55,
               color: "#52525b",
-              maxWidth: 480,
+              maxWidth: 650,
+              textWrap: "pretty",
               margin: "0 0 22px",
               fontWeight: 400,
             }}
           >
-            Palama operates your browser, apps, terminal, and files cleanly
-            from a single workspace built for deep execution.
+            Palamalab creates AI software for desktop and browser workflow automation.
+            Palama brings browser, app, terminal, and file tasks into one workspace,
+            helping you move from a clear instruction to practical execution on Windows.
           </motion.p>
 
           <motion.div
@@ -716,6 +717,10 @@ export default function PalamaHero() {
         }
 
         @media (max-width: 767px) {
+          .hero-headline {
+            font-size: clamp(1.52rem, 8vw, 2.5rem) !important;
+            text-wrap: balance;
+          }
           .palama-editorial-hero {
             border-radius: 0 0 24px 24px !important;
             padding-top: calc(var(--nav-height) + 18px) !important;

@@ -51,6 +51,10 @@ const MIN_COMPLETION_TOKENS = 256
 export const MAX_COMPLETION_TOKENS = 1_000_000
 /** Image generation is billed at a fixed estimate per image. */
 export const IMAGE_GEN_COST_USD = 0.04
+export function imageCostUSD(model: string, count: number): number {
+  const unit = model === 'recraft/recraft-v4.1-flash' ? 0.007 : IMAGE_GEN_COST_USD
+  return clampUSD(unit * count, 0, MAX_MONEY_USD)
+}
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models'
 
 // USD per token. Deliberately conservative: an unknown model must never be free.

@@ -1,9 +1,11 @@
 import { createClient } from '@/utils/supabase/server'
 
 export const DEFAULT_WEEKLY_TOKEN_QUOTA = 2_000_000
+const DEFAULT_STORE_VERSION = '1.4.0'
 
 export type DesktopServerConfig = {
   weekly_token_quota: number
+  latest_store_version: string
   min_supported_version: string
   blocked_versions: string[]
   force_update_message: string
@@ -119,6 +121,12 @@ export async function getDesktopServerConfig(force = false): Promise<DesktopServ
       const min_supported_version = String(
         db.min_supported_version ?? process.env.MIN_SUPPORTED_VERSION ?? ''
       ).trim()
+      const configuredStoreVersion = String(
+        db.latest_store_version ?? process.env.LATEST_STORE_VERSION ?? ''
+      ).trim().replace(/^v/i, '')
+      const latest_store_version = /^\d+\.\d+\.\d+(?:\.\d+)?$/.test(configuredStoreVersion)
+        ? configuredStoreVersion
+        : DEFAULT_STORE_VERSION
 
       const dbBlocked = parseVersionList(db.blocked_versions)
       const envBlocked = parseVersionList(process.env.BLOCKED_VERSIONS)
@@ -135,6 +143,7 @@ export async function getDesktopServerConfig(force = false): Promise<DesktopServ
 
       const value: DesktopServerConfig = {
         weekly_token_quota,
+        latest_store_version,
         min_supported_version,
         blocked_versions,
         force_update_message,

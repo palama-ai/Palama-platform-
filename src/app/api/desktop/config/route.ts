@@ -10,7 +10,12 @@ export const dynamic = 'force-dynamic'
  */
 export async function GET() {
   const cfg = await getDesktopServerConfig(false)
-  return NextResponse.json({ ...cfg, ...(Array.isArray(cfg.models) ? { models: withoutRetiredModels(cfg.models) } : {}) }, {
+  return NextResponse.json({
+    ...cfg,
+    // Existing Store builds read latest_version from this policy endpoint.
+    latest_version: cfg.latest_store_version,
+    ...(Array.isArray(cfg.models) ? { models: withoutRetiredModels(cfg.models) } : {}),
+  }, {
     headers: {
       'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
     },
