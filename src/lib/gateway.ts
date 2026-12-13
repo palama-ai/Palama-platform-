@@ -123,13 +123,13 @@ function usd(value: number): string {
   return `$${Number(value || 0).toFixed(4)}`
 }
 
-function countImageOutputs(text: string): number {
+function countImageOutputs(text: string, requireBase64: boolean): number {
   try {
     const result = JSON.parse(text)
     if (result?.error || !Array.isArray(result?.data)) return 0
     return result.data.filter((item: { b64_json?: string; url?: string }) =>
       (typeof item?.b64_json === 'string' && item.b64_json.trim()) ||
-      (typeof item?.url === 'string' && item.url.trim())
+      (!requireBase64 && typeof item?.url === 'string' && item.url.trim())
     ).length
   } catch {
     return 0
@@ -155,13 +155,6 @@ export async function forwardToGateway(
   }
 ): Promise<Response> {
   const startedAt = performance.now()
-  const { base, key } = gatewayConfig()
-  if (!base || !key) {
-    return NextResponse.json(
-      { error: 'Model gateway is not configured on the platform.' },
-      { status: 503 }
-    )
-  }
   const ownerId = resolveOwnerId(init.caller)
   if (!ownerId) {
     return NextResponse.json(
@@ -221,10 +214,29 @@ export async function forwardToGateway(
     }
   }
   const isImage = path === '/images/generations'
+  const directRecraft = isImage && loggedModel === 'recraft/recraft-v4.1-flash'
+    && !!process.env.OPENROUTER_API_KEY?.trim()
+  const { base, key } = directRecraft
+    ? { base: 'https://openrouter.ai/api/v1', key: process.env.OPENROUTER_API_KEY!.trim() }
+    : gatewayConfig()
+  if (!base || !key) {
+    return NextResponse.json({ error: 'Model gateway is not configured on the platform.' }, { status: 503 })
+  }
   const imageCount = isImage ? (parsedBody as { n?: unknown } | null)?.n : undefined
   const requested = imageCount === undefined ? 1 : imageCount
   if (typeof requested !== 'number' || !Number.isSafeInteger(requested) || requested < 1) {
     return NextResponse.json({ error: 'n must be a positive integer' }, { status: 400 })
+  }
+  if (directRecraft) {
+    const payload = parsedBody as Record<string, unknown>
+    if (typeof payload.prompt !== 'string' || !payload.prompt.trim()) {
+      return NextResponse.json({ error: 'Image prompt required' }, { status: 400 })
+    }
+    // Never forward arbitrary provider options with the server credential.
+    init.body = JSON.stringify({
+      model: loggedModel, prompt: payload.prompt, n: requested,
+      aspect_ratio: payload.aspect_ratio, response_format: 'b64_json',
+    })
   }
   after(() => logApiUsage(ownerId, `gateway:${path}`, loggedModel))
 
@@ -267,7 +279,7 @@ export async function forwardToGateway(
   const providerStartedAt = performance.now()
   let upstream: Response
   try {
-    upstream = await fetch(`${base}${path}`, {
+    upstream = await fetch(`${base}${directRecraft ? '/images' : path}`, {
       method: init.method || 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}`,
         ...(path.startsWith('/videos/upscale') ? { 'x-palama-owner': ownerId } : {}) },
@@ -311,6 +323,14 @@ export async function forwardToGateway(
   }
   const providerFinishedAt = performance.now()
   const contentType = upstream.headers.get('content-type') || 'application/json'
+  if (isImage && !upstream.ok) {
+    if (budgetRequestId) await settleBudget(budgetRequestId, 0, 0, 0, loggedModel, app)
+    const code = upstream.status === 404 ? 'image_endpoint_missing'
+      : [401, 402, 403].includes(upstream.status) ? 'image_provider_account'
+      : upstream.status === 429 ? 'image_provider_busy'
+      : [400, 422].includes(upstream.status) ? 'image_request_rejected' : 'image_provider_error'
+    return NextResponse.json({ error: { code, message: 'Image provider request failed.' } }, { status: 502 })
+  }
   if (/^\s*</.test(text)) {
     if (budgetRequestId) {
       await settleBudget(budgetRequestId, upstream.ok && !isImage ? reservedUSD : 0, 0, 0, loggedModel, app).catch(() => {})
@@ -323,7 +343,8 @@ export async function forwardToGateway(
   // ── Settle with the actual cost, then record tokens as telemetry ──
   let usage: ExtractedUsage | null = null
   if (upstream.ok && isImage && budgetRequestId) {
-    const delivered = Math.min(requested, countImageOutputs(text))
+    const requireBase64 = directRecraft || (parsedBody as { response_format?: string } | null)?.response_format === 'b64_json'
+    const delivered = Math.min(requested, countImageOutputs(text, requireBase64))
     const amount = imageCostUSD(loggedModel, delivered)
     // A repeated settlement with the same ID is idempotent in Postgres.
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -332,7 +353,7 @@ export async function forwardToGateway(
       if (attempt === 1) console.error('Image budget settlement failed', budgetRequestId, settled.status)
     }
     if (!delivered) {
-      return NextResponse.json({ error: 'No image output was returned.' }, { status: 502 })
+      return NextResponse.json({ error: { code: 'image_empty', message: 'No image output was returned.' } }, { status: 502 })
     }
   } else if (upstream.ok && init.mediaReservationUSD) {
     // Media has per-output pricing. Never treat a video data URL as text tokens.

@@ -11,7 +11,8 @@ const { outputText } = ts.transpileModule(source, {
 })
 const load = new Function('exports', 'require', 'process', 'fetch', outputText)
 const image = { url: 'https://example.test/output.png' }
-async function run({ n, used = 0, status = 200, data = [image], timeout = false, retry = false } = {}) {
+async function run({ n, used = 0, status = 200, data = [image], timeout = false, retry = false, direct = false } = {}) {
+  let sent
   const holds = [], charges = []
   let calls = 0
   const mocks = {
@@ -36,8 +37,9 @@ async function run({ n, used = 0, status = 200, data = [image], timeout = false,
   }
   const gateway = {}
   load(gateway, name => mocks[name] || {}, {
-    env: { PALAMA_GATEWAY_URL: 'https://example.test', PALAMA_GATEWAY_API_KEY: 'test' },
-  }, async () => {
+    env: { PALAMA_GATEWAY_URL: 'https://example.test', PALAMA_GATEWAY_API_KEY: 'test', OPENROUTER_API_KEY: direct ? 'provider-test' : '' },
+  }, async (url, init) => {
+    sent = { url, ...init }
     calls++
     if (timeout) throw new Error('timeout')
     return Response.json({ data }, { status })
@@ -45,10 +47,32 @@ async function run({ n, used = 0, status = 200, data = [image], timeout = false,
   const response = await gateway.forwardToGateway('/images/generations', {
     method: 'POST', app: 'palama-cowork',
     caller: { kind: 'engine', ownerId: 'sb:user', verifiedUser: { id: 'user' } },
-    body: JSON.stringify({ model: 'recraft/recraft-v4.1-flash', n }),
+    body: JSON.stringify({ model: 'recraft/recraft-v4.1-flash', prompt: 'woman working', n, aspect_ratio: '1:1', extra: true }),
   })
-  return { status: response.status, holds, charges, calls }
+  return { status: response.status, holds, charges, calls, sent, body: await response.json() }
 }
+
+test('Recraft uses the server Images API after budget approval', async () => {
+  const result = await run({ direct: true, data: [{ b64_json: 'aW1hZ2U=' }] })
+  assert.equal(result.sent.url, 'https://openrouter.ai/api/v1/images')
+  assert.equal(result.sent.headers.Authorization, 'Bearer provider-test')
+  assert.deepEqual(JSON.parse(result.sent.body), {
+    model: 'recraft/recraft-v4.1-flash', prompt: 'woman working', n: 1,
+    aspect_ratio: '1:1', response_format: 'b64_json',
+  })
+  assert.deepEqual(result.charges, [['reservation', 0.007]])
+  assert.equal((await run({ direct: true, used: 0.499 })).calls, 0)
+  const urlOnly = await run({ direct: true })
+  assert.equal(urlOnly.status, 502)
+  assert.deepEqual(urlOnly.charges, [['reservation', 0]])
+})
+
+test('missing gateway endpoint releases budget without a second provider call', async () => {
+  const result = await run({ status: 404 })
+  assert.equal(result.body.error.code, 'image_endpoint_missing')
+  assert.deepEqual(result.charges, [['reservation', 0]])
+  assert.equal(result.calls, 1)
+})
 
 test('one Recraft output uses 1.4% of the shared weekly account budget', async () => {
   const result = await run({ data: [{ b64_json: 'aW1hZ2U=' }] })

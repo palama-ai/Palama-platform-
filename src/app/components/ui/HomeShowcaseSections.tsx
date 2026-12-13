@@ -752,7 +752,7 @@ export default function HomeShowcaseSections() {
         <section className="hm-company">
           <h2>Built by Palamalab in Rabat</h2>
           <p>
-            Palamalab is a software and automation company based at 5 Rue Tajmouati, Rabat, Morocco.
+            Palamalab is a software and automation company based in Rabat, Morocco.
             For information about Palama, contact <a href="mailto:office@palamalab.com">office@palamalab.com</a>.
           </p>
         </section>
