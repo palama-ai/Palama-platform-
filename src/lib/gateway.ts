@@ -119,8 +119,9 @@ async function resolveBudgetApp(override?: BudgetApp): Promise<BudgetApp> {
   }
 }
 
-function usd(value: number): string {
-  return `$${Number(value || 0).toFixed(4)}`
+function usedPercentLabel(spentUSD: number, budgetUSD: number): number {
+  const budget = Number(budgetUSD) > 0 ? Number(budgetUSD) : 0.000001
+  return Math.min(100, Math.round((Number(spentUSD || 0) / budget) * 100))
 }
 
 function countImageOutputs(text: string, requireBase64: boolean): number {
@@ -260,11 +261,13 @@ export async function forwardToGateway(
     if (!reservation.allowed) {
       const quota = reservation.quota
       const spent = quota.used_cost_usd + quota.reserved_cost_usd
+      const spentPercent = usedPercentLabel(spent, quota.weekly_budget_usd)
+      // Usage is communicated as a percentage — never as a dollar balance.
       const message = quota.unknown
         ? 'Weekly budget could not be verified right now. Reconnect and try again.'
         : spent >= quota.weekly_budget_usd
-          ? `Weekly budget reached for this week: ${usd(spent)} used or reserved of ${usd(quota.weekly_budget_usd)}. Resets ${quota.resets_at}.`
-          : `Not enough of this week's budget remains for this request (${usd(spent)} used or reserved of ${usd(quota.weekly_budget_usd)}). Resets ${quota.resets_at}.`
+          ? `You have used ${spentPercent}% of your weekly allowance. It resets ${quota.resets_at}.`
+          : `This request would exceed your weekly allowance (${spentPercent}% already used). It resets ${quota.resets_at}.`
       const retryAfter = Math.max(
         0,
         Math.ceil((Date.parse(quota.resets_at) - Date.now()) / 1000)

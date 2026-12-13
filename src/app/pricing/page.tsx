@@ -1,0 +1,35 @@
+import type { Metadata } from "next";
+import PricingClient from "./PricingClient";
+import { PLANS } from "@/lib/plans";
+
+export const metadata: Metadata = {
+  title: "Pricing | Palama",
+  description:
+    "Choose your Palama plan: Access (free), Flow or Prime — more weekly capacity for everyday and demanding AI workflows.",
+};
+
+/**
+ * The catalog is rendered on the server so the page is complete for visitors
+ * who are not signed in; the client replaces it with live availability once
+ * /api/billing/status answers.
+ */
+export default function PricingPage() {
+  const initialPlans = PLANS.map((plan) => ({
+    key: plan.key,
+    name: plan.name,
+    tagline: plan.tagline,
+    is_paid: plan.isPaid,
+    badge: plan.badge || null,
+    features: plan.features,
+    usage_multiplier: Math.round((plan.weeklyBudgetUSD / PLANS[0].weeklyBudgetUSD) * 100) / 100,
+    pricing: plan.pricing.map((pricing) => ({
+      cycle: pricing.cycle,
+      amount_usd: pricing.amountUSD,
+      period_label: pricing.periodLabel,
+      note: pricing.note || null,
+      available: true,
+    })),
+  }));
+
+  return <PricingClient initialPlans={initialPlans} />;
+}

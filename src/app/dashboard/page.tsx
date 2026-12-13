@@ -49,6 +49,18 @@ interface ReleaseInfo {
   download_url?: string;
 }
 
+interface BillingPayload {
+  plan: {
+    key: string;
+    name: string;
+    is_paid: boolean;
+    active: boolean;
+    status: string;
+    current_period_end: string | null;
+    cancel_at_period_end: boolean;
+  };
+}
+
 function buildSmoothAreaPaths(
   points: Array<{ x: number; y: number }>,
   height: number
@@ -90,6 +102,7 @@ export default function DashboardPage() {
   const [analytics, setAnalytics] = useState<AnalyticsPayload | null>(null);
   const [devices, setDevices] = useState<DeviceItem[]>([]);
   const [releaseInfo, setReleaseInfo] = useState<ReleaseInfo | null>(null);
+  const [billing, setBilling] = useState<BillingPayload | null>(null);
   const [telemetryLoading, setTelemetryLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -156,10 +169,11 @@ export default function DashboardPage() {
   // 2. Load real telemetry + devices + desktop release
   const loadDashboardTelemetry = useCallback(async () => {
     try {
-      const [analyticsRes, devicesRes, releaseRes] = await Promise.all([
+      const [analyticsRes, devicesRes, releaseRes, billingRes] = await Promise.all([
         fetch("/api/usage/analytics", { cache: "no-store" }),
         fetch("/api/devices", { cache: "no-store" }),
         fetch("/api/releases/latest", { cache: "no-store" }),
+        fetch("/api/billing/status", { cache: "no-store" }),
       ]);
 
       if (analyticsRes.ok) {
@@ -200,6 +214,23 @@ export default function DashboardPage() {
           setReleaseInfo({
             version: String(rData.version),
             download_url: rData.download_url || "",
+          });
+        }
+      }
+
+      if (billingRes.ok) {
+        const bData = await billingRes.json();
+        if (bData?.plan?.name) {
+          setBilling({
+            plan: {
+              key: String(bData.plan.key || "access"),
+              name: String(bData.plan.name),
+              is_paid: !!bData.plan.is_paid,
+              active: !!bData.plan.active,
+              status: String(bData.plan.status || "none"),
+              current_period_end: bData.plan.current_period_end || null,
+              cancel_at_period_end: !!bData.plan.cancel_at_period_end,
+            },
           });
         }
       }
@@ -886,6 +917,7 @@ export default function DashboardPage() {
                 Weekly Allowance
               </div>
               <div style={{ fontSize: "0.74rem", color: "#71717a" }}>
+                {billing ? `${billing.plan.name} · ` : ""}
                 {!analytics
                   ? "Checking usage limit..."
                   : remainingPct !== null
@@ -939,12 +971,46 @@ export default function DashboardPage() {
                 <span style={{ fontSize: "0.88rem", fontWeight: 600, color: "#ffffff" }}>
                   Weekly Usage Limit
                 </span>
+                {billing && (
+                  <span
+                    style={{
+                      fontSize: "0.66rem",
+                      fontWeight: 700,
+                      letterSpacing: "0.08em",
+                      textTransform: "uppercase",
+                      color: billing.plan.active ? "#86efac" : "#a1a1aa",
+                      border: `1px solid ${billing.plan.active ? "rgba(34,197,94,0.4)" : "rgba(255,255,255,0.16)"}`,
+                      borderRadius: 999,
+                      padding: "3px 9px",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {billing.plan.name}
+                  </span>
+                )}
               </div>
-              <span className={isExceeded ? "pd-pill danger" : "pd-pill active"}>
-                {isExceeded
-                  ? "Limit Reached"
-                  : `Resets in ${resetCountdown.days}d ${resetCountdown.hours}h ${resetCountdown.minutes}m`}
-              </span>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <span className={isExceeded ? "pd-pill danger" : "pd-pill active"}>
+                  {isExceeded
+                    ? "Limit Reached"
+                    : `Resets in ${resetCountdown.days}d ${resetCountdown.hours}h ${resetCountdown.minutes}m`}
+                </span>
+                <Link
+                  href="/pricing"
+                  style={{
+                    fontSize: "0.78rem",
+                    fontWeight: 600,
+                    color: "#000",
+                    background: "#fff",
+                    borderRadius: 999,
+                    padding: "6px 14px",
+                    textDecoration: "none",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {billing?.plan.active ? "Manage plan" : "Upgrade"}
+                </Link>
+              </div>
             </div>
 
             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>

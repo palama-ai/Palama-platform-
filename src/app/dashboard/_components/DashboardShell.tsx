@@ -681,6 +681,9 @@ export function DashboardShell({
               <Link href="/dashboard/devices" className={`pc-tab ${active === "devices" ? "active" : ""}`}>
                 Devices
               </Link>
+              <Link href="/pricing" className="pc-tab">
+                Plans
+              </Link>
               {isAdmin && (
                 <Link href="/admin" className="pc-tab">
                   <ShieldCheck size={13} />
@@ -720,6 +723,9 @@ export function DashboardShell({
         </Link>
         <Link href="/dashboard/devices" className={`pc-tab ${active === "devices" ? "active" : ""}`}>
           Devices
+        </Link>
+        <Link href="/pricing" className="pc-tab">
+          Plans
         </Link>
         {isAdmin && (
           <Link href="/admin" className="pc-tab">

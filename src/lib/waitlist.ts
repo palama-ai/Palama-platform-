@@ -1,5 +1,6 @@
 import { createAdminClient, createClient } from '@/utils/supabase/server'
 import { isAdminUser, isUuid } from '@/lib/security'
+import { getEntitlement, isPaidEntitlement } from '@/lib/billing'
 
 export type WaitlistStatus = 'pending' | 'approved' | 'rejected'
 
@@ -300,8 +301,12 @@ export type AccessCheckResult =
 /**
  * Enforces:
  * 1) Verified email (`email_confirmed_at`)
- * 2) Admin approval (`status === 'approved'` or `isAdmin`)
+ * 2) An active paid subscription (Flow/Prime) unlocks the product immediately
+ * 3) Admin approval (`status === 'approved'` or `isAdmin`) otherwise
  * Waitlisted, unverified, or un-onboarded users are blocked with 403.
+ *
+ * A paying customer is never kept behind the waitlist: the purchase is the
+ * approval. The email-verification requirement still applies to everyone.
  */
 export async function assertApprovedAccess(
   ownerId: string,
@@ -323,6 +328,11 @@ export async function assertApprovedAccess(
       message: 'Account verification required: please confirm your email link before using Palama.',
       state,
     }
+  }
+
+  // Active Flow/Prime subscriptions bypass the waitlist entirely.
+  if (state.userId && isPaidEntitlement(await getEntitlement(state.userId))) {
+    return { allowed: true, state }
   }
 
   if (state.status === 'rejected') {

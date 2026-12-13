@@ -3,10 +3,15 @@ import { randomUUID } from 'node:crypto'
 /**
  * Server-only weekly cost budget.
  *
- * Every authoritative value lives in Postgres (see WEEKLY_BUDGET_SQL.sql).
- * Nothing in this file reads budget/usage from desktop-local or client-readable
- * config: `MODEL_PRICING_JSON` is a server env var, and all state moves through
- * service-role RPCs. Token counts are telemetry only; enforcement is monetary.
+ * Every authoritative value lives in Postgres (see WEEKLY_BUDGET_SQL.sql and
+ * PALAMA_BILLING_SQL.sql). Nothing in this file reads budget/usage from
+ * desktop-local or client-readable config: `MODEL_PRICING_JSON` is a server
+ * env var, and all state moves through service-role RPCs. Token counts are
+ * telemetry only; enforcement is monetary.
+ *
+ * The weekly allowance itself is PLAN-DEPENDENT: reserve_budget() resolves it
+ * from plan_catalog (Access 1×, Flow 6×, Prime 18×). `weekly_budget_usd` from
+ * the RPC is authoritative; this file never hardcodes the number.
  */
 
 export const WEEKLY_BUDGET_USD = 0.5
@@ -15,6 +20,14 @@ export const BUDGET_CURRENCY = 'USD'
 export const MIN_RESERVATION_USD = 0.0001
 export const BUDGET_APPS = ['palama-cowork', 'palama-browser'] as const
 export type BudgetApp = (typeof BUDGET_APPS)[number]
+
+export type BudgetPlan = {
+  key: string
+  name: string
+  is_paid: boolean
+  status: string
+  current_period_end: string | null
+}
 
 export type BudgetStatus = {
   quota_type: 'cost'
@@ -32,6 +45,8 @@ export type BudgetStatus = {
   used_tokens: number
   total_quota: number
   remaining_tokens: null
+  /** Resolved plan (from plan_catalog). null when the status is unverifiable. */
+  plan: BudgetPlan | null
 }
 
 export type ModelPrice = { prompt: number; completion: number }
@@ -104,7 +119,7 @@ export function nextResetUTC(now = new Date()): Date {
 }
 
 /** Finite, non-negative, six-decimal USD amount clamped to [min, max]. */
-export function clampUSD(value: number, min = 0, max = WEEKLY_BUDGET_USD): number {
+export function clampUSD(value: number, min = 0, max = MAX_MONEY_USD): number {
   const num = Number(value)
   if (Number.isNaN(num)) return min
   if (num === Infinity) return max
@@ -330,6 +345,20 @@ export function costFromUsage(
   return clampUSD(prompt * price.prompt + completion * price.completion, 0, MAX_MONEY_USD)
 }
 
+/** Read the resolved plan block returned by weekly_budget_status(). */
+function readPlan(raw: unknown): BudgetPlan | null {
+  const record = readRpcObject(raw)
+  const plan = readRpcObject((record || {})['plan'])
+  if (!plan) return null
+  return {
+    key: String(plan.plan_key || 'access'),
+    name: String(plan.plan_name || 'Palama Access'),
+    is_paid: plan.is_paid === true,
+    status: String(plan.status || 'none'),
+    current_period_end: plan.current_period_end ? String(plan.current_period_end) : null,
+  }
+}
+
 /** Build the exact client contract from an RPC row. Week window is always server-derived. */
 export function normalizeBudgetStatus(raw: unknown, now = new Date()): BudgetStatus {
   const record = readRpcObject(raw) || {}
@@ -344,25 +373,32 @@ export function normalizeBudgetStatus(raw: unknown, now = new Date()): BudgetSta
   const used = clampUSD(numberField('used_cost_usd', 'used_usd'))
   const reserved = clampUSD(numberField('reserved_cost_usd', 'reserved_usd'))
   const charged = clampUSD(used + reserved)
-  const remaining = clampUSD(WEEKLY_BUDGET_USD - charged)
-  const usedPercent = Math.round((charged / WEEKLY_BUDGET_USD) * 10000) / 100
+  // Plan allowance comes from the RPC (plan_catalog). Only fall back to the
+  // Access default when an older RPC row omitted it.
+  const budget = Math.max(
+    numberField('weekly_budget_usd', 'budget_usd') || WEEKLY_BUDGET_USD,
+    0.000001
+  )
+  const remaining = clampUSD(budget - charged, 0, budget)
+  const usedPercent = Math.min(100, Math.round((charged / budget) * 10000) / 100)
   const rawExceeded = record.is_exceeded === true || record.allowed === false
   return {
     quota_type: 'cost',
     currency: BUDGET_CURRENCY,
-    weekly_budget_usd: WEEKLY_BUDGET_USD,
+    weekly_budget_usd: budget,
     used_cost_usd: used,
     reserved_cost_usd: reserved,
     remaining_cost_usd: remaining,
     used_percent: usedPercent,
     remaining_percent: Math.round((100 - usedPercent) * 100) / 100,
-    is_exceeded: rawExceeded || charged >= WEEKLY_BUDGET_USD,
+    is_exceeded: rawExceeded || charged >= budget,
     unknown: false,
     week_start: weekStartUTC(now).toISOString(),
     resets_at: nextResetUTC(now).toISOString(),
     used_tokens: Math.max(0, Math.floor(numberField('used_tokens'))),
     total_quota: 0,
     remaining_tokens: null,
+    plan: readPlan(record),
   }
 }
 
@@ -384,6 +420,7 @@ export function unknownBudgetStatus(now = new Date()): BudgetStatus {
     used_tokens: 0,
     total_quota: 0,
     remaining_tokens: null,
+    plan: null,
   }
 }
 

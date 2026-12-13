@@ -179,6 +179,24 @@ const navStructure: NavItem[] = [
     }
   },
   {
+    label: "Pricing",
+    href: "/pricing",
+    mainGroup: {
+      title: "Plans",
+      links: [
+        { label: "Pricing & Plans", href: "/pricing" },
+        { label: "Download the App", href: "/download" },
+      ],
+    },
+    subGroup: {
+      title: "Get Started",
+      links: [
+        { label: "Palama Access (Free)", href: "/pricing" },
+        { label: "Open Dashboard", href: "/dashboard" },
+      ],
+    },
+  },
+  {
     label: "Company",
     href: "/company",
     mainGroup: {
