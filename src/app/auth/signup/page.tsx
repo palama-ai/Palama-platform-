@@ -27,6 +27,7 @@ function SignupPageContent() {
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [acceptedLegal, setAcceptedLegal] = useState(false);
 
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -38,6 +39,10 @@ function SignupPageContent() {
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!acceptedLegal) {
+      setError("Please agree to the Terms of Use and Privacy Policy to create an account.");
+      return;
+    }
     setLoading(true);
     setError(null);
 
@@ -80,6 +85,10 @@ function SignupPageContent() {
   };
 
   const handleOAuthLogin = async (provider: "google" | "github") => {
+    if (!acceptedLegal) {
+      setError("Please agree to the Terms of Use and Privacy Policy to create an account.");
+      return;
+    }
     setError(null);
     setLoading(true);
     try {
@@ -180,6 +189,11 @@ function SignupPageContent() {
             </button>
           </div>
         </div>
+
+        <label style={{ display: "flex", alignItems: "flex-start", gap: 10, color: "#b9b9c0", fontSize: 13, lineHeight: 1.6, cursor: "pointer" }}>
+          <input type="checkbox" checked={acceptedLegal} onChange={(event) => setAcceptedLegal(event.target.checked)} disabled={loading} required style={{ marginTop: 4, accentColor: "#3977f6" }} />
+          <span>I agree to the <Link href="/legal/terms" target="_blank" style={{ color: "#9db8ff" }}>Terms of Use</Link> and <Link href="/legal/privacy" target="_blank" style={{ color: "#9db8ff" }}>Privacy Policy</Link>.</span>
+        </label>
 
         <button type="submit" className="pa-submit" disabled={loading}>
           <span>{loading ? "Creating account..." : "Create account"}</span>

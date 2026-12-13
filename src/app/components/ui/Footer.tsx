@@ -54,28 +54,6 @@ export default function Footer() {
       <div className="page-container">
 
         <div className="palama-footer-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 40, marginBottom: 56 }}>
-          {/* Giant Logo */}
-          <div className="palama-footer-wordmark" style={{ gridColumn: "1 / -1", marginBottom: 24, width: "100%", display: "flex", justifyContent: "center", overflow: "hidden" }}>
-            <Link href="/" style={{ textDecoration: "none", display: "inline-block", width: "100%", textAlign: "center" }}>
-              <span
-                style={{
-                  fontFamily: "'Arial Black', 'Inter', sans-serif",
-                  fontSize: "clamp(54px, 21vw, 340px)",
-                  fontWeight: 900,
-                  letterSpacing: "-0.05em",
-                  background: "linear-gradient(to bottom, #4a4a50 0%, #1a1a20 100%)",
-                  WebkitBackgroundClip: "text",
-                  WebkitTextFillColor: "transparent",
-                  lineHeight: 0.85,
-                  display: "block",
-                  width: "100%",
-                }}
-              >
-                Palama
-              </span>
-            </Link>
-          </div>
-
           {/* Navigation Columns */}
           {footerColumns.map((col) => (
             <div key={col.title}>
@@ -136,6 +114,14 @@ export default function Footer() {
           </div>
         </div>
 
+        <div className="palama-footer-wordmark" style={{ width: "100%", display: "flex", justifyContent: "center", overflow: "hidden", borderTop: "1px solid rgba(255,255,255,0.08)", marginTop: 30, paddingTop: 36 }}>
+          <Link href="/" aria-label="Palama home" style={{ textDecoration: "none", display: "inline-block", width: "100%", textAlign: "center" }}>
+            <span style={{ fontFamily: "'Arial Black', 'Inter', sans-serif", fontSize: "clamp(54px, 21vw, 340px)", fontWeight: 900, letterSpacing: "-0.05em", background: "linear-gradient(to bottom, #4a4a50 0%, #1a1a20 100%)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", lineHeight: 0.85, display: "block", width: "100%" }}>
+              Palama
+            </span>
+          </Link>
+        </div>
+
       </div>
 
       <style jsx>{`
@@ -148,9 +134,6 @@ export default function Footer() {
             grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
             gap: 28px 18px !important;
             margin-bottom: 40px !important;
-          }
-          .palama-footer-wordmark {
-            margin-bottom: 12px !important;
           }
         }
       `}</style>
