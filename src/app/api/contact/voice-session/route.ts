@@ -12,16 +12,13 @@ const VOICE_BURST_LIMIT = 4
 const VOICE_BURST_WINDOW_MS = 60_000
 const VOICE_DAILY_LIMIT = Number(process.env.VOICE_DAILY_GRANT_LIMIT || 400)
 
-type Budget = { day: string; count: number }
-const globalBudget = ((globalThis as any).__palamaVoiceBudget ??= { day: '', count: 0 }) as Budget
-
 function today(): string {
   return new Date().toISOString().slice(0, 10)
 }
 
 export async function POST(request: Request) {
   const ip = clientIdentifier(request)
-  const rl = checkRateLimit(`contact-voice-agent:${ip}`, VOICE_BURST_LIMIT, VOICE_BURST_WINDOW_MS)
+  const rl = await checkRateLimit(`contact-voice-agent:${ip}`, VOICE_BURST_LIMIT, VOICE_BURST_WINDOW_MS)
   if (!rl.allowed) {
     return NextResponse.json(
       { error: 'Please wait a moment before starting another call.' },
@@ -29,18 +26,14 @@ export async function POST(request: Request) {
     )
   }
 
-  const day = today()
-  if (globalBudget.day !== day) {
-    globalBudget.day = day
-    globalBudget.count = 0
-  }
-  if (globalBudget.count >= VOICE_DAILY_LIMIT) {
+  // Global paid-grant budget must be shared across all Vercel workers.
+  const daily = await checkRateLimit(`contact-voice-agent:daily:${today()}`, VOICE_DAILY_LIMIT, 24 * 60 * 60_000)
+  if (!daily.allowed) {
     return NextResponse.json(
       { error: 'Voice advisory has reached its daily limit. Please try again tomorrow.' },
-      { status: 429 }
+      { status: 429, headers: { 'Retry-After': String(daily.retryAfterSec) } }
     )
   }
-  globalBudget.count += 1
 
   const deepgramKey = (process.env.DEEPGRAM_API_KEY || '').trim()
   if (!deepgramKey) {

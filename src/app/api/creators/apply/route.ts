@@ -55,7 +55,7 @@ function buildReferralSlug(fullName: string, channelUrl: string): string {
 
 export async function POST(request: Request) {
   const ip = clientIdentifier(request)
-  const rl = checkRateLimit(`creator-apply:${ip}`, 10, 60_000)
+  const rl = await checkRateLimit(`creator-apply:${ip}`, 10, 60_000)
   if (!rl.allowed) {
     return NextResponse.json(
       { error: 'Too many submissions. Please wait a moment and try again.' },

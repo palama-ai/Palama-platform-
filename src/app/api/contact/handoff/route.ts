@@ -16,7 +16,7 @@ function isMissingTableOrPolicy(err: { code?: string; message?: string } | null 
 
 export async function POST(request: Request) {
   const ip = clientIdentifier(request)
-  const rl = checkRateLimit(`contact-handoff:${ip}`, 12, 60_000)
+  const rl = await checkRateLimit(`contact-handoff:${ip}`, 12, 60_000)
   if (!rl.allowed) {
     return NextResponse.json(
       { error: 'Please wait a moment before sending another request.' },

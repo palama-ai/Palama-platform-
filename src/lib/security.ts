@@ -89,19 +89,25 @@ export function assertSafeTrustedBaseUrl(rawUrl: string): string {
   return parsed.toString().replace(/\/+$/, '')
 }
 
-/* ---- Lightweight per-worker fixed-window rate limiter ---- */
+/* ---- Local fallback for the shared Supabase fixed-window limiter ---- */
 type Bucket = { count: number; resetAt: number }
 const MAX_RATE_BUCKETS = 5000
 const g = globalThis as unknown as { __palamaPlatRate?: Map<string, Bucket>; __palamaRateSweepAt?: number }
 const buckets = (g.__palamaPlatRate ??= new Map<string, Bucket>())
+let rateLimitFallbackWarningLogged = false
 
 export function clientIdentifier(req: Request): string {
-  const fwd = req.headers.get('x-forwarded-for')
-  if (fwd) return fwd.split(',')[0].trim().slice(0, 64)
-  return req.headers.get('x-real-ip')?.trim().slice(0, 64) || 'unknown'
+  // Prefer the proxy-populated single-IP header. If only X-Forwarded-For is
+  // available, use the rightmost entry (the closest trusted proxy), not the
+  // leftmost value which a client can often spoof.
+  const realIp = req.headers.get('x-real-ip')?.trim()
+  if (realIp) return realIp.slice(0, 64)
+  const forwarded = req.headers.get('x-forwarded-for')
+  if (forwarded) return forwarded.split(',').at(-1)?.trim().slice(0, 64) || 'unknown'
+  return 'unknown'
 }
 
-export function checkRateLimit(bucketKey: string, limit: number, windowMs: number): { allowed: boolean; retryAfterSec: number } {
+function checkLocalRateLimit(bucketKey: string, limit: number, windowMs: number): { allowed: boolean; retryAfterSec: number } {
   const now = Date.now()
   if (buckets.size >= MAX_RATE_BUCKETS && now >= (g.__palamaRateSweepAt ?? 0)) {
     g.__palamaRateSweepAt = now + 1000
@@ -122,4 +128,42 @@ export function checkRateLimit(bucketKey: string, limit: number, windowMs: numbe
     return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)) }
   }
   return { allowed: true, retryAfterSec: Math.ceil((existing.resetAt - now) / 1000) }
+}
+
+/**
+ * Shared fixed-window limiter. Supabase RPC is atomic across Vercel instances;
+ * the process-local fallback keeps endpoints available until the SQL migration
+ * is installed (and during a temporary Supabase outage).
+ */
+export async function checkRateLimit(
+  bucketKey: string,
+  limit: number,
+  windowMs: number
+): Promise<{ allowed: boolean; retryAfterSec: number }> {
+  try {
+    const { getAdminClient } = await import('@/lib/token-usage')
+    const admin = await getAdminClient()
+    if (admin) {
+      const { data, error } = await admin.rpc('consume_rate_limit_bucket', {
+        p_bucket_key: bucketKey,
+        p_limit: limit,
+        p_window_ms: windowMs,
+      })
+      const row = Array.isArray(data) ? data[0] : data
+      if (!error && row && typeof row === 'object' && typeof row.allowed === 'boolean') {
+        return {
+          allowed: row.allowed,
+          retryAfterSec: Math.max(1, Number(row.retry_after_sec) || 1),
+        }
+      }
+    }
+  } catch {
+    // Use the local guard if Supabase is temporarily unreachable.
+  }
+
+  if (!rateLimitFallbackWarningLogged) {
+    rateLimitFallbackWarningLogged = true
+    console.warn('Palama rate limits are using per-instance fallback; apply PALAMA_SCALING_SUPABASE.sql for shared limits.')
+  }
+  return checkLocalRateLimit(bucketKey, limit, windowMs)
 }

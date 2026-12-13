@@ -66,7 +66,7 @@ export async function POST(request: Request) {
       )
     }
 
-    const rl = checkRateLimit(`agent-run:${ownerId}`, 30, 60_000)
+    const rl = await checkRateLimit(`agent-run:${ownerId}`, 30, 60_000)
     if (!rl.allowed) {
       return NextResponse.json(
         { error: 'Too many requests' },

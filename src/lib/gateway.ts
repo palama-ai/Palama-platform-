@@ -197,7 +197,7 @@ export async function forwardToGateway(
       if (typeof m === 'string') loggedModel = m.slice(0, 120)
     }
   } catch {}
-  const rl = checkRateLimit(`gw:${ownerId}`, 120, 60_000)
+  const rl = await checkRateLimit(`gw:${ownerId}`, 120, 60_000)
   if (!rl.allowed) {
     return NextResponse.json(
       { error: 'Too many requests. Please wait a moment and try again.' },
