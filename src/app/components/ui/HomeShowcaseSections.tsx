@@ -750,9 +750,9 @@ export default function HomeShowcaseSections() {
       </section>
       <div className="hm-wrap">
         <section className="hm-company">
-          <h2>Built by Palamalab in Rabat</h2>
+          <h2>Built by Palamalab</h2>
           <p>
-            Palamalab is a software and automation company based in Rabat, Morocco.
+            Palamalab is a software and automation company.
             For information about Palama, contact <a href="mailto:office@palamalab.com">office@palamalab.com</a>.
           </p>
         </section>
