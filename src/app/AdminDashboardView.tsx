@@ -506,6 +506,7 @@ export default function AdminDashboardView() {
         </div>
       </div>
 
+      <a href="/admin/safety" style={{ display: "inline-block", padding: "12px 0", color: "#98bbff" }}>Safety review and appeals →</a>
       {/* Waitlist & Access Approvals Queue */}
       <section className="pa-panel">
         <div

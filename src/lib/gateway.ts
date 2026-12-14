@@ -1,3 +1,4 @@
+import { safetyCheck } from './safety'
 import { after, NextResponse } from 'next/server'
 import { headers as nextHeaders } from 'next/headers'
 import type { User } from '@supabase/supabase-js'
@@ -239,6 +240,14 @@ export async function forwardToGateway(
       aspect_ratio: payload.aspect_ratio, response_format: 'b64_json',
     })
   }
+  // Only the configured Palama service may receive the additional trust credential.
+  if (!directRecraft && process.env.PALAMA_SAFETY_MODE?.trim() === 'enforce' && !base.startsWith('https://')) {
+    return NextResponse.json({error:'Secure gateway required'}, {status:503})
+  }
+  const denied = await safetyCheck(ownerId, path, parsedBody)
+  if (denied) return denied
+  const safetyKey = process.env.PALAMA_SAFETY_MODE?.trim() === 'enforce'
+    ? process.env.PALAMA_SAFETY_SERVICE_KEY?.trim() : undefined
   after(() => logApiUsage(ownerId, `gateway:${path}`, loggedModel))
 
   // ── Weekly cost budget (server-side, tamper-proof) ──
@@ -285,6 +294,7 @@ export async function forwardToGateway(
     upstream = await fetch(`${base}${directRecraft ? '/images' : path}`, {
       method: init.method || 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}`,
+        ...(!directRecraft && safetyKey ? { 'x-palama-safety-key': safetyKey } : {}),
         ...(path.startsWith('/videos/upscale') ? { 'x-palama-owner': ownerId } : {}) },
       body: init.body,
       redirect: 'manual',
@@ -326,6 +336,12 @@ export async function forwardToGateway(
   }
   const providerFinishedAt = performance.now()
   const contentType = upstream.headers.get('content-type') || 'application/json'
+  if (!upstream.ok && process.env.PALAMA_SAFETY_MODE?.trim() === 'enforce') {
+    if (budgetRequestId) await settleBudget(budgetRequestId, 0, 0, 0, loggedModel, app)
+    // Upstream error bodies can echo untrusted prompts or provide unreviewed output.
+    return NextResponse.json({ error: { code: 'provider_error', message: 'The model could not complete this request.' } },
+      { status: upstream.status >= 400 ? upstream.status : 502 })
+  }
   if (isImage && !upstream.ok) {
     if (budgetRequestId) await settleBudget(budgetRequestId, 0, 0, 0, loggedModel, app)
     const code = upstream.status === 404 ? 'image_endpoint_missing'
@@ -344,6 +360,13 @@ export async function forwardToGateway(
     } }, { status: 502 })
   }
   // ── Settle with the actual cost, then record tokens as telemetry ──
+  if (upstream.ok && init.method !== 'GET') {
+    const blocked = await safetyCheck(ownerId, path, parsedBody, text)
+    if (blocked) {
+      if (budgetRequestId) await settleBudget(budgetRequestId, 0, 0, 0, loggedModel, app)
+      return blocked
+    }
+  }
   let usage: ExtractedUsage | null = null
   if (upstream.ok && isImage && budgetRequestId) {
     const requireBase64 = directRecraft || (parsedBody as { response_format?: string } | null)?.response_format === 'b64_json'

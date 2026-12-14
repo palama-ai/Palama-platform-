@@ -1,3 +1,4 @@
+import { safetyCheck } from '@/lib/safety'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { validateApiKey, logApiUsage } from '@/lib/api-keys'
@@ -83,6 +84,9 @@ export async function POST(request: Request) {
     if (!task || typeof task !== 'string' || task.trim().length === 0) {
       return NextResponse.json({ error: 'Task is required' }, { status: 400 })
     }
+
+    const denied = await safetyCheck(ownerId, '/chat/completions', { messages: [{ role: 'user', content: task }] })
+    if (denied) return denied
 
     const rawMode = executionMode || execution_mode || model || 'BASIC'
     const modeUpper = String(rawMode).toUpperCase()
