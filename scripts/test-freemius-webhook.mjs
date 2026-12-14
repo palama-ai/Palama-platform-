@@ -107,3 +107,43 @@ if (url && secret) {
 } else {
   console.log('Live webhook test skipped (FREEMIUS_WEBHOOK_URL / FREEMIUS_WEBHOOK_SECRET not set)');
 }
+
+// ── 3. Webhook authentication ───────────────────────────────────────────────
+//
+// Freemius's "New Webhook" form has no signing field, so the URL token is the
+// practical proof — but a wrong signature header must still hard-fail.
+
+const { verifyFreemiusSignature } = await import('../src/lib/freemius-signature.ts');
+const SECRET = 'whsec_local_test';
+const BODY = JSON.stringify({ id: 'evt_auth', type: 'license.created' });
+const hmac = (body, secret) => createHmac('sha256', secret).update(body).digest('hex');
+const hdrs = (obj) => new Headers(obj);
+const URL_OK = 'https://example.com/api/webhooks/freemius?k=' + encodeURIComponent(SECRET);
+const URL_BAD = 'https://example.com/api/webhooks/freemius?k=wrong-secret';
+
+// No secret configured → reject everything.
+assert.equal(verifyFreemiusSignature(BODY, hdrs({}), null, URL_OK).ok, false);
+assert.equal(verifyFreemiusSignature(BODY, hdrs({}), '', URL_OK).reason, 'webhook_secret_not_configured');
+
+// Signature header paths.
+assert.equal(verifyFreemiusSignature(BODY, hdrs({ 'x-freemius-signature': hmac(BODY, SECRET) }), SECRET).ok, true);
+assert.equal(verifyFreemiusSignature(BODY, hdrs({ 'x-signature': 'sha256=' + hmac(BODY, SECRET) }), SECRET).ok, true);
+assert.equal(verifyFreemiusSignature(BODY, hdrs({ 'x-hub-signature-256': hmac(BODY, SECRET) }), SECRET).ok, true);
+assert.equal(verifyFreemiusSignature(BODY, hdrs({ 'x-palama-webhook-secret': SECRET }), SECRET).ok, true);
+
+// Tampered body / wrong secret.
+assert.equal(verifyFreemiusSignature(BODY + ' ', hdrs({ 'x-freemius-signature': hmac(BODY, SECRET) }), SECRET).reason, 'bad_signature');
+assert.equal(verifyFreemiusSignature(BODY, hdrs({ 'x-freemius-signature': hmac(BODY, 'other') }), SECRET).reason, 'bad_signature');
+
+// URL token paths (the Freemius form case).
+assert.equal(verifyFreemiusSignature(BODY, hdrs({}), SECRET, URL_OK).ok, true);
+assert.equal(verifyFreemiusSignature(BODY, hdrs({}), SECRET, URL_BAD).reason, 'missing_signature');
+assert.equal(verifyFreemiusSignature(BODY, hdrs({}), SECRET).reason, 'missing_signature');
+
+// A wrong signature header can never be downgraded to a valid URL token.
+assert.equal(
+  verifyFreemiusSignature(BODY, hdrs({ 'x-freemius-signature': hmac(BODY, 'other') }), SECRET, URL_OK).reason,
+  'bad_signature'
+);
+
+console.log('Webhook authentication: all checks passed');

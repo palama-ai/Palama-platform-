@@ -279,6 +279,7 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
               const options: Record<string, unknown> = {
                 user_email: payload.email || undefined,
                 currency: "USD",
+                billing_cycle: cycle,
               };
               // `success` is the documented completion callback; every other
               // key is harmless if the SDK ignores it.

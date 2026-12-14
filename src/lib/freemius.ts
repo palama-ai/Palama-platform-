@@ -1,4 +1,8 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHmac } from 'node:crypto'
+import {
+  safeEqualHex,
+  verifyFreemiusSignature as verifyWebhookSignature,
+} from '@/lib/freemius-signature'
 import {
   getFreemiusPlanIds,
   getPlanByKey,
@@ -71,6 +75,7 @@ export function buildHostedCheckoutUrl(options: {
     const url = new URL(base)
     if (options.email) url.searchParams.set('user_email', options.email)
     url.searchParams.set('currency', 'USD')
+    url.searchParams.set('billing_cycle', options.cycle)
     return url.toString()
   } catch {
     return base
@@ -112,55 +117,21 @@ export function publicCheckoutConfig() {
   }
 }
 
-function safeEqualHex(a: string, b: string): boolean {
-  const left = Buffer.from(a.trim().toLowerCase(), 'utf8')
-  const right = Buffer.from(b.trim().toLowerCase(), 'utf8')
-  if (left.length !== right.length || left.length === 0) return false
-  try {
-    return timingSafeEqual(left, right)
-  } catch {
-    return false
-  }
-}
-
 /**
- * Verify a Freemius webhook.
- *
- * Accepted proofs (in order):
- *   1. HMAC-SHA256 hex of the raw body in x-freemius-signature / x-signature /
- *      x-hub-signature-256, computed with FREEMIUS_WEBHOOK_SECRET.
- *   2. A plain shared-secret header (x-palama-webhook-secret) equal to
- *      FREEMIUS_WEBHOOK_SECRET — useful when the dashboard only lets you set a
- *      custom header.
- *
- * With no secret configured every webhook is rejected: an unsigned payment
- * event must never be able to grant a plan.
+ * Verify a Freemius webhook with the configured secret as the default.
+ * The accepted proofs (HMAC signature header, shared-secret header, or the
+ * shared secret in the URL) live in freemius-signature.ts — Freemius's
+ * "New Webhook" form has no signing field, so the URL token is the practical
+ * path. Fail-closed when no secret is configured; a wrong signature header is
+ * a hard failure and can never be downgraded to the URL token.
  */
 export function verifyFreemiusSignature(
   rawBody: string,
   headers: Headers,
-  secret = getFreemiusConfig().webhookSecret
+  secret = getFreemiusConfig().webhookSecret,
+  requestUrl?: string | URL | null
 ): { ok: boolean; reason?: string } {
-  if (!secret) return { ok: false, reason: 'webhook_secret_not_configured' }
-
-  const direct = (headers.get('x-palama-webhook-secret') || '').trim()
-  if (direct && safeEqualHex(direct, secret)) return { ok: true }
-
-  const signature = (
-    headers.get('x-freemius-signature') ||
-    headers.get('x-signature') ||
-    headers.get('x-hub-signature-256') ||
-    ''
-  )
-    .trim()
-    .replace(/^sha256=/i, '')
-
-  if (!signature) return { ok: false, reason: 'missing_signature' }
-
-  const expected = createHmac('sha256', secret).update(rawBody, 'utf8').digest('hex')
-  return safeEqualHex(expected, signature)
-    ? { ok: true }
-    : { ok: false, reason: 'bad_signature' }
+  return verifyWebhookSignature(rawBody, headers, secret, requestUrl)
 }
 
 /** Secret used to sign desktop→web claim tokens; never leaves the server. */

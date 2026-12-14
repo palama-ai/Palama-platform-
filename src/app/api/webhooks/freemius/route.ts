@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Payload too large' }, { status: 413 })
   }
 
-  const signature = verifyFreemiusSignature(raw, request.headers)
+  const signature = verifyFreemiusSignature(raw, request.headers, undefined, request.url)
   if (!signature.ok) {
     return NextResponse.json(
       { error: 'Invalid webhook signature', code: signature.reason || 'invalid_signature' },
