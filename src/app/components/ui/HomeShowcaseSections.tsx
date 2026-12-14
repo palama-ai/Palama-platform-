@@ -322,7 +322,9 @@ export default function HomeShowcaseSections() {
           display: grid;
           grid-template-columns: repeat(3, minmax(0, 1fr));
           gap: 20px;
-          margin-top: 44px;
+          margin: 44px 0 0;
+          padding: 0;
+          list-style: none;
         }
         .hm-card {
           position: relative;
@@ -371,7 +373,9 @@ export default function HomeShowcaseSections() {
           display: grid;
           grid-template-columns: 1.6fr 1fr;
           gap: 16px;
-          margin-top: 40px;
+          margin: 40px 0 0;
+          padding: 0;
+          list-style: none;
         }
         .hm-bento-tall { grid-row: span 2; grid-column: 1; }
         .hm-bento-oauth { grid-row: 1; grid-column: 2; }
@@ -570,16 +574,16 @@ export default function HomeShowcaseSections() {
               spans multiple tools.
             </p>
           </div>
-          <div className="hm-grid3" role="list">
+          <ol className="hm-grid3">
             {WORKFLOW_STEPS.map((step) => (
-              <article key={step.num} className="hm-card" role="listitem">
+              <li key={step.num} className="hm-card">
                 <div className="hm-num">{step.num}</div>
                 <h3>{step.title}</h3>
                 <p>{step.desc}</p>
                 <div className="hm-body">{step.body(activeConnector, setActiveConnector)}</div>
-              </article>
+              </li>
             ))}
-          </div>
+          </ol>
         </div>
       </section>
 
@@ -601,15 +605,15 @@ export default function HomeShowcaseSections() {
               Explore use cases <ArrowUpRight size={16} />
             </Link>
           </div>
-          <div className="hm-bento" role="list">
-            <article className="hm-bento-card hm-bento-tall" role="listitem" aria-label="Compact Command Core">
+          <ul className="hm-bento">
+            <li className="hm-bento-card hm-bento-tall" aria-label="Compact Command Core">
               <div className="hm-art">
                 <img src="/card_agent_desktop.jpg" alt="" />
               </div>
               <h3>Compact Command Core</h3>
               <p>Toggle effortlessly between floating command bar and full view.</p>
-            </article>
-            <article className="hm-bento-card hm-bento-oauth" role="listitem" aria-label="OAuth Workspace Bridge">
+            </li>
+            <li className="hm-bento-card hm-bento-oauth" aria-label="OAuth Workspace Bridge">
               <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: 14, flex: 1, padding: "12px 0" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                   <span
@@ -661,8 +665,8 @@ export default function HomeShowcaseSections() {
               </div>
               <h3>OAuth Workspace Bridge</h3>
               <p>Scoped account linking that triggers only when genuinely needed.</p>
-            </article>
-            <article className="hm-bento-card hm-bento-keys" role="listitem" aria-label="Desktop-Native Packaging">
+            </li>
+            <li className="hm-bento-card hm-bento-keys" aria-label="Desktop-Native Packaging">
               <div className="hm-keyboard">
                 {[
                   { k: "Store", ic: <Monitor size={14} />, active: true },
@@ -680,8 +684,8 @@ export default function HomeShowcaseSections() {
               </div>
               <h3>Desktop-Native Packaging</h3>
               <p>Signed Microsoft Store builds running natively on Windows.</p>
-            </article>
-            <article className="hm-bento-card hm-bento-makers" role="listitem" aria-label="Built for Makers & Teams">
+            </li>
+            <li className="hm-bento-card hm-bento-makers" aria-label="Built for Makers & Teams">
               <div className="hm-art">
                 <img src="/download-hero-bg.webp" alt="" />
               </div>
@@ -694,10 +698,10 @@ export default function HomeShowcaseSections() {
                   Read Newsroom
                 </Link>
               </div>
-            </article>
-            <article className="hm-bento-card hm-bento-code" role="listitem" aria-label="Deterministic Approval Gates">
+            </li>
+            <li className="hm-bento-card hm-bento-code" aria-label="Deterministic Approval Gates">
               <div className="hm-code-window">
-                <div style={{ color: "#52525b", marginBottom: 4 }}>// Execute desktop automation with approval gates</div>
+                <div style={{ color: "#52525b", marginBottom: 4 }}>{"// Execute desktop automation with approval gates"}</div>
                 <div><span style={{ color: "#52525b", marginRight: 10 }}>01</span><span style={{ color: "#ffffff", fontWeight: 600 }}>const</span>{" "}<span style={{ color: "#ffffff", fontWeight: 600 }}>await</span> palama.execute(&#123;</div>
                 <div><span style={{ color: "#52525b", marginRight: 10 }}>02</span>&nbsp;&nbsp;surfaces: [&quot;browser&quot;, &quot;terminal&quot;, &quot;files&quot;],</div>
                 <div><span style={{ color: "#52525b", marginRight: 10 }}>03</span>&nbsp;&nbsp;approvalGate: <span style={{ color: "#ffffff", fontWeight: 600 }}>true</span></div>
@@ -705,8 +709,8 @@ export default function HomeShowcaseSections() {
               </div>
               <h3>Deterministic Approval Gates</h3>
               <p>Sensitive actions pause cleanly for review before running on your PC.</p>
-            </article>
-          </div>
+            </li>
+          </ul>
         </div>
       </section>
       <div className="hm-wrap">

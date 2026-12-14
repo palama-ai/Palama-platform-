@@ -1,0 +1,31 @@
+# PalamaLab
+
+> PalamaLab builds Palama, AI software for desktop and browser workflow automation on Windows.
+
+## Company
+
+- [Company overview](https://www.palamalab.com/company): PalamaLab and its products.
+- [About PalamaLab](https://www.palamalab.com/company/about): Company background.
+- [Contact](https://www.palamalab.com/contact): Contact PalamaLab.
+
+## Products
+
+- [Products](https://www.palamalab.com/products): Overview of Palama products.
+- [Palama Co-Worker](https://www.palamalab.com/download): Desktop AI assistant for connected workflows.
+- [Palama Browser](https://www.palamalab.com/browser): Palama's browser product.
+- [Use cases](https://www.palamalab.com/use-cases): Examples of Palama workflows.
+- [Pricing](https://www.palamalab.com/pricing): Available plans and pricing information.
+
+## Developer resources
+
+- [Developer portal](https://www.palamalab.com/developers): Developer resources.
+- [Documentation](https://www.palamalab.com/developers/docs): Product documentation.
+- [API reference](https://www.palamalab.com/developers/api): API information.
+- [SDKs](https://www.palamalab.com/developers/sdk): SDK information.
+
+## News and policies
+
+- [Newsroom](https://www.palamalab.com/news): Company updates.
+- [Terms of Use](https://www.palamalab.com/legal/terms): Terms governing use of the website and services.
+- [Privacy Policy](https://www.palamalab.com/legal/privacy): Privacy information.
+- [System status](https://www.palamalab.com/support/status): Service status.
