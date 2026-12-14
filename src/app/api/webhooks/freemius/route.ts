@@ -10,6 +10,22 @@ export const dynamic = 'force-dynamic'
 
 const MAX_WEBHOOK_BYTES = 1_000_000
 
+/** Safe endpoint check for the Freemius dashboard or a browser visit. */
+export async function GET(request: Request) {
+  const signature = verifyFreemiusSignature('', request.headers, undefined, request.url)
+  if (!signature.ok) {
+    return NextResponse.json(
+      { error: 'Invalid webhook secret', code: signature.reason || 'invalid_signature' },
+      { status: 401 }
+    )
+  }
+
+  return NextResponse.json({
+    ok: true,
+    message: 'Freemius webhook endpoint is reachable. Event notifications are accepted by POST.',
+  })
+}
+
 async function resolvePlanKey(planId: string | null): Promise<PlanKey> {
   if (!planId) return 'access'
 

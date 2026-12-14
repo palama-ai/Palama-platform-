@@ -32,6 +32,13 @@ function corsHeaders(request: NextRequest): Record<string, string> {
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
 
+  // Freemius calls this machine-to-machine endpoint without a Supabase user
+  // session. Its own webhook secret is validated by the route, so avoid trying
+  // to refresh any browser cookies attached to a manual dashboard check.
+  if (pathname === '/api/webhooks/freemius') {
+    return NextResponse.next()
+  }
+
   // Desktop app (Tauri/Electron dev server, future https origin) calls
   // /api/* cross-origin: answer preflights + tag API responses with CORS.
   if (pathname.startsWith('/api/')) {
