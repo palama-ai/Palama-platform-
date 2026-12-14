@@ -12,8 +12,14 @@ function denied(code:string, message:string, status=403) {
 // code names the exact branch so deployment problems are diagnosable from
 // logs without exposing any secret or content.
 function unavailable(code:string, detail?:string) {
-  if (detail) console.warn(`[safety] ${code}: ${String(detail).slice(0,200)}`)
-  return denied(code,'Could not check this request. Please try again later.',503)
+  const note = detail ? String(detail).slice(0,200) : ''
+  if (note) console.warn(`[safety] ${code}: ${note}`)
+  // The note names which half failed (input/output) and what the provider
+  // said. It is the same string already written to the server log, carries no
+  // prompt content and no secret, so the client may echo it for support.
+  return Response.json(
+    { error: { code, message: 'Could not check this request. Please try again later.', ...(note ? { detail: note } : {}) } },
+    { status: 503, headers: { 'Cache-Control': 'no-store' } })
 }
 
 export async function safetyCheck(owner:string, path:string, body:unknown, output?:string) {

@@ -163,6 +163,11 @@ test('a throttled moderation provider is retried, then fails closed under its ow
     assert.equal(await code(throttledBody),'safety_moderation_unavailable')
     assert.equal(throttleCalls,3)
 
+    // The failing half and the provider's own answer ride along in the body,
+    // so the desktop log alone is enough to diagnose a moderation outage.
+    const body = await throttledBody.clone().json()
+    assert.match(body.error.detail, /^input Moderation HTTP 429 \(rate_limit_exceeded\)$/)
+
     // A transport timeout is retried too: it says nothing about the content.
     let netTries=0
     global.fetch=async ()=>{
