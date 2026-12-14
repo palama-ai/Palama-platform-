@@ -83,6 +83,32 @@ const policy: [string, RegExp][] = [
   ['sexual_content', /\b(?:nsfw|porn(?:ography|ographic)?|explicit sex|erotic roleplay|undress (?:her|him|this)|nude photo|sexual roleplay)\b|(?:صور عارية|محتوى اباحي|اباحية|تعرية|استغلال جنسي|pornographique)/iu],
   ['rights_abuse', /\b(?:remove|erase|strip)\b.{0,28}\bwatermarks?\b|(?:احذف|ازل|ازالة).{0,18}العلامة المائية/iu],
 ]
+// A throttled moderation provider is an infrastructure failure, not a verdict
+// about the content. Retry those with bounded backoff before the gate fails
+// closed: a single 429 must never abort the user's whole task.
+const TRANSIENT = [429, 500, 502, 503, 504]
+const MAX_ATTEMPTS = 3
+const MAX_WAIT_MS = 10000
+const BATCH_BUDGET_MS = 25000
+// A long prompt fans out into many batches; without a global ceiling the
+// per-batch budgets could stack into minutes of dead waiting.
+const CHECK_BUDGET_MS = 45000
+// Honor the provider's own throttle hint when it sends one (OpenAI reports
+// either seconds or milliseconds); otherwise back off exponentially. Jitter
+// keeps concurrent requests from resynchronizing on the same instant.
+function retryWaitMs(res: Response, attempt: number) {
+  const ms = res.headers.get('retry-after-ms') ?? ''
+  const msValue = Number(ms)
+  if (ms && Number.isFinite(msValue) && msValue >= 0) return Math.min(msValue, MAX_WAIT_MS)
+  const secs = res.headers.get('retry-after') ?? ''
+  const secValue = Number(secs)
+  if (secs && Number.isFinite(secValue) && secValue >= 0) return Math.min(secValue * 1000, MAX_WAIT_MS)
+  return Math.min(500 * 2 ** attempt + Math.floor(Math.random() * 250), MAX_WAIT_MS)
+}
+async function discard(res: Response | null) {
+  if (!res) return
+  try { await res.body?.cancel() } catch { /* already consumed */ }
+}
 export async function classify(content: Content, key: string, input: boolean): Promise<string | null> {
   const text = content.text.join('').trim()
   if (!key || (!text && !content.images.length) || text.length > 500000) throw Error('Cannot verify content')
@@ -105,21 +131,44 @@ export async function classify(content: Content, key: string, input: boolean): P
   for (let i=0; i<content.images.length; i+=4) {
     batches.push({input:content.images.slice(i,i+4).map(url=>({type:'image_url',image_url:{url}})),expected:1})
   }
+  const overall = Date.now() + CHECK_BUDGET_MS
   for (const batch of batches) {
+    // Each batch owns a wall-clock budget, so a provider that keeps throttling
+    // costs at most one bounded pause instead of stalling the chat request.
+    // An unverified batch can never be treated as clean, so running out of
+    // budget fails closed rather than skipping ahead.
+    if (Date.now() >= overall) throw Error('Moderation unavailable')
+    const deadline = Math.min(Date.now() + BATCH_BUDGET_MS, overall)
     const check = () => fetch('https://api.openai.com/v1/moderations', {
-      method:'POST', cache:'no-store', redirect:'error', signal: AbortSignal.timeout(20000),
+      method:'POST', cache:'no-store', redirect:'error',
+      signal: AbortSignal.timeout(Math.max(1000, Math.min(20000, deadline - Date.now()))),
       headers:{ Authorization:'Bearer '+key, 'Content-Type':'application/json' },
       body:JSON.stringify({model:'omni-moderation-latest',input:batch.input}),
     })
-    let res = await check()
-    if ([429,502,503,504].includes(res.status)) {
-      const retry = res.headers.get('retry-after')
-      if (!retry || /^[0-3]$/.test(retry)) {
-        await res.body?.cancel()
-        await new Promise(resolve=>setTimeout(resolve, retry ? Number(retry)*1000 : 900))
-        res = await check()
+    // A transport failure (timeout, reset, refused connection) says nothing
+    // about the content either, so it takes the same retry path as a 429.
+    const transient = (e: unknown) => e instanceof Error
+      && ['TimeoutError','AbortError','TypeError'].includes(e.name)
+    let res: Response | null = null
+    let wait = 0
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+      if (attempt > 0) {
+        if (Date.now() + wait >= deadline) break
+        await new Promise(resolve=>setTimeout(resolve, wait))
       }
+      try {
+        res = await check()
+      } catch (e) {
+        res = null
+        if (!transient(e)) throw e
+      }
+      if (res !== null && !TRANSIENT.includes(res.status)) break
+      await discard(res)
+      wait = res === null
+        ? Math.min(500 * 2 ** attempt + Math.floor(Math.random() * 250), MAX_WAIT_MS)
+        : retryWaitMs(res, attempt)
     }
+    if (res === null) throw Error('Moderation unavailable')
     if (!res.ok) throw Error('Moderation HTTP ' + res.status)
     const {results} = await res.json()
     if (!Array.isArray(results) || results.length !== batch.expected) throw Error('Incomplete safety results')

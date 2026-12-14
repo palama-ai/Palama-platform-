@@ -39,9 +39,14 @@ export async function safetyCheck(owner:string, path:string, body:unknown, outpu
       reason = await classify(content, moderatorKey, output === undefined)
     } catch (e) {
       const detail = e instanceof Error ? e.message : ''
-      const reason = /^(Moderation HTTP [0-9]{3}|Incomplete safety results|Cannot verify content|Unsupported content|Invalid image|Inline images required|Unsupported image|Unexpected output)$/.test(detail)
+      const reason = /^(Moderation HTTP [0-9]{3}|Moderation unavailable|Incomplete safety results|Cannot verify content|Unsupported content|Invalid image|Inline images required|Unsupported image|Unexpected output)$/.test(detail)
         ? detail : e instanceof Error ? e.name : 'Unknown'
-      return unavailable('safety_check_failed', (output === undefined ? 'input ' : 'output ') + reason)
+      // An exhausted retry budget means the moderation provider, not the
+      // content, failed the check. Name that separately so an outage reads
+      // differently from a real content or parsing failure in the logs.
+      const throttled = /^Moderation (?:HTTP (?:429|500|502|503|504)|unavailable)$/.test(detail)
+      return unavailable(throttled ? 'safety_moderation_unavailable' : 'safety_check_failed',
+        (output === undefined ? 'input ' : 'output ') + reason)
     }
     if (!reason) return null
     const {error:logError} = await db.from('safety_events').insert({

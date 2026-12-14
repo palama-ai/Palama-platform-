@@ -105,3 +105,58 @@ test('long desktop prompt and screenshot: retry only the failed batch, verify ev
     assert.equal((await chat(parts)).status,403)
   } finally {global.fetch=saved}
 })
+
+test('a throttled moderation provider is retried, then fails closed under its own code',async()=>{
+  const saved=global.fetch
+  try {
+    // The old gate skipped the retry whenever retry-after exceeded 3s, which is
+    // exactly what a real OpenAI 429 sends — one throttle killed the whole task.
+    let tries=0
+    global.fetch=async ()=>{
+      tries++
+      if(tries===1) return new Response(null,{status:429,headers:{'retry-after':'4'}})
+      return Response.json({results:[{flagged:false}]})
+    }
+    assert.equal(await chat('hello'),null)
+    assert.equal(tries,2)
+
+    // A sustained throttle exhausts the bounded budget and still stays closed.
+    let throttledCalls=0
+    global.fetch=async ()=>{
+      throttledCalls++
+      return new Response(null,{status:429,headers:{'retry-after':'0'}})
+    }
+    const throttled=await chat('hello')
+    assert.equal(throttled.status,503)
+    assert.equal(await code(throttled),'safety_moderation_unavailable')
+    assert.equal(throttledCalls,3)
+
+    // A permanent rejection is never retried and keeps the content code.
+    let rejectedCalls=0
+    global.fetch=async ()=>{rejectedCalls++;return new Response(null,{status:401})}
+    const rejected=await chat('hello')
+    assert.equal(rejected.status,503)
+    assert.equal(await code(rejected),'safety_check_failed')
+    assert.equal(rejectedCalls,1)
+
+    // A transport timeout is retried too: it says nothing about the content.
+    let netTries=0
+    global.fetch=async ()=>{
+      netTries++
+      if(netTries<=2) throw Object.assign(new Error('operation aborted'),{name:'TimeoutError'})
+      return Response.json({results:[{flagged:false}]})
+    }
+    assert.equal(await chat('hello'),null)
+    assert.equal(netTries,3)
+
+    let deadTries=0
+    global.fetch=async ()=>{
+      deadTries++
+      throw Object.assign(new Error('fetch failed'),{name:'TypeError'})
+    }
+    const dead=await chat('hello')
+    assert.equal(dead.status,503)
+    assert.equal(await code(dead),'safety_moderation_unavailable')
+    assert.equal(deadTries,3)
+  } finally {global.fetch=saved}
+})
