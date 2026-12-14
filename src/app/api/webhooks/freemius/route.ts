@@ -10,22 +10,6 @@ export const dynamic = 'force-dynamic'
 
 const MAX_WEBHOOK_BYTES = 1_000_000
 
-/** Safe endpoint check for the Freemius dashboard or a browser visit. */
-export async function GET(request: Request) {
-  const signature = verifyFreemiusSignature('', request.headers, undefined, request.url)
-  if (!signature.ok) {
-    return NextResponse.json(
-      { error: 'Invalid webhook secret', code: signature.reason || 'invalid_signature' },
-      { status: 401 }
-    )
-  }
-
-  return NextResponse.json({
-    ok: true,
-    message: 'Freemius webhook endpoint is reachable. Event notifications are accepted by POST.',
-  })
-}
-
 async function resolvePlanKey(planId: string | null): Promise<PlanKey> {
   if (!planId) return 'access'
 
@@ -68,8 +52,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Payload too large' }, { status: 413 })
   }
 
-  const signature = verifyFreemiusSignature(raw, request.headers, undefined, request.url)
+  const signature = verifyFreemiusSignature(raw, request.headers)
   if (!signature.ok) {
+    console.warn('[Freemius] POST rejected', signature.reason)
     return NextResponse.json(
       { error: 'Invalid webhook signature', code: signature.reason || 'invalid_signature' },
       { status: 401 }
@@ -85,12 +70,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 })
   }
 
+  const event = parseFreemiusEvent(payload, `sha256:${createHash('sha256').update(raw).digest('hex')}`)
+  // Webhook configuration notifications can contain the callback URL.
+  // Acknowledge them without persisting the payload or touching entitlements.
+  if (event.type.startsWith('webhook.')) {
+    return NextResponse.json({ received: true, ignored: true })
+  }
+
   const admin = await getAdminClient()
   if (!admin) {
     return NextResponse.json({ error: 'Billing database unavailable' }, { status: 503 })
   }
 
-  const event = parseFreemiusEvent(payload, `sha256:${createHash('sha256').update(raw).digest('hex')}`)
   const eventId =
     String(
       (payload as Record<string, unknown>)?.id ??

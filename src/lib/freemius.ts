@@ -117,21 +117,8 @@ export function publicCheckoutConfig() {
   }
 }
 
-/**
- * Verify a Freemius webhook with the configured secret as the default.
- * The accepted proofs (HMAC signature header, shared-secret header, or the
- * shared secret in the URL) live in freemius-signature.ts — Freemius's
- * "New Webhook" form has no signing field, so the URL token is the practical
- * path. Fail-closed when no secret is configured; a wrong signature header is
- * a hard failure and can never be downgraded to the URL token.
- */
-export function verifyFreemiusSignature(
-  rawBody: string,
-  headers: Headers,
-  secret = getFreemiusConfig().webhookSecret,
-  requestUrl?: string | URL | null
-): { ok: boolean; reason?: string } {
-  return verifyWebhookSignature(rawBody, headers, secret, requestUrl)
+export function verifyFreemiusSignature(rawBody: string, headers: Headers) {
+  return verifyWebhookSignature(rawBody, headers, getFreemiusConfig().webhookSecret)
 }
 
 /** Secret used to sign desktop→web claim tokens; never leaves the server. */
