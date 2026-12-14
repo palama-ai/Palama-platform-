@@ -139,6 +139,30 @@ test('a throttled moderation provider is retried, then fails closed under its ow
     assert.equal(await code(rejected),'safety_check_failed')
     assert.equal(rejectedCalls,1)
 
+    // 429 is overloaded: a quota/billing rejection never clears, so it must
+    // fail immediately under its own code instead of burning the retry budget.
+    let quotaCalls=0
+    global.fetch=async ()=>{
+      quotaCalls++
+      return new Response(JSON.stringify({error:{code:'insufficient_quota'}}),{status:429})
+    }
+    const quota=await chat('hello')
+    assert.equal(quota.status,503)
+    assert.equal(await code(quota),'safety_moderation_quota_exhausted')
+    assert.equal(quotaCalls,1)
+
+    // A real throttle carries a body too and must still be retried.
+    let throttleCalls=0
+    global.fetch=async ()=>{
+      throttleCalls++
+      return new Response(JSON.stringify({error:{code:'rate_limit_exceeded'}}),
+        {status:429,headers:{'retry-after':'0'}})
+    }
+    const throttledBody=await chat('hello')
+    assert.equal(throttledBody.status,503)
+    assert.equal(await code(throttledBody),'safety_moderation_unavailable')
+    assert.equal(throttleCalls,3)
+
     // A transport timeout is retried too: it says nothing about the content.
     let netTries=0
     global.fetch=async ()=>{

@@ -109,6 +109,19 @@ async function discard(res: Response | null) {
   if (!res) return
   try { await res.body?.cancel() } catch { /* already consumed */ }
 }
+// 429 is overloaded: it covers both "slow down" and "this key has no quota".
+// Only the body tells them apart, and the difference decides whether waiting
+// can possibly help. Returns the provider's own machine-readable code.
+const PERMANENT = ['insufficient_quota','billing_hard_limit_reached','account_deactivated']
+async function failureReason(res: Response) {
+  try {
+    const parsed = JSON.parse((await res.text()).slice(0, 2000))
+    const err = parsed?.error ?? parsed
+    const code = typeof err?.code === 'string' ? err.code
+      : typeof err?.type === 'string' ? err.type : ''
+    return /^[a-z0-9_]{1,64}$/.test(code) ? code : ''
+  } catch { return '' }
+}
 export async function classify(content: Content, key: string, input: boolean): Promise<string | null> {
   const text = content.text.join('').trim()
   if (!key || (!text && !content.images.length) || text.length > 500000) throw Error('Cannot verify content')
@@ -150,6 +163,8 @@ export async function classify(content: Content, key: string, input: boolean): P
     const transient = (e: unknown) => e instanceof Error
       && ['TimeoutError','AbortError','TypeError'].includes(e.name)
     let res: Response | null = null
+    let lastStatus = 0
+    let lastCode = ''
     let wait = 0
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       if (attempt > 0) {
@@ -160,16 +175,28 @@ export async function classify(content: Content, key: string, input: boolean): P
         res = await check()
       } catch (e) {
         res = null
+        lastStatus = 0
         if (!transient(e)) throw e
+        wait = Math.min(500 * 2 ** attempt + Math.floor(Math.random() * 250), MAX_WAIT_MS)
+        continue
       }
-      if (res !== null && !TRANSIENT.includes(res.status)) break
+      lastStatus = res.status
+      if (!TRANSIENT.includes(res.status)) break
+      lastCode = await failureReason(res)
+      // A quota or billing rejection will never clear by waiting.
+      if (PERMANENT.includes(lastCode)) {
+        throw Error('Moderation HTTP ' + res.status + ' (' + lastCode + ')')
+      }
+      wait = retryWaitMs(res, attempt)
       await discard(res)
-      wait = res === null
-        ? Math.min(500 * 2 ** attempt + Math.floor(Math.random() * 250), MAX_WAIT_MS)
-        : retryWaitMs(res, attempt)
+      res = null
     }
-    if (res === null) throw Error('Moderation unavailable')
-    if (!res.ok) throw Error('Moderation HTTP ' + res.status)
+    if (res === null) {
+      throw Error(lastStatus
+        ? 'Moderation HTTP ' + lastStatus + (lastCode ? ' (' + lastCode + ')' : '')
+        : 'Moderation unavailable')
+    }
+    if (!res.ok) throw Error('Moderation HTTP ' + res.status + (lastCode ? ' (' + lastCode + ')' : ''))
     const {results} = await res.json()
     if (!Array.isArray(results) || results.length !== batch.expected) throw Error('Incomplete safety results')
     for (const result of results) {
