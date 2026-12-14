@@ -1,12 +1,13 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { sitePageMetadata } from "@/lib/site-metadata";
 
-export const metadata: Metadata = {
+export const metadata = sitePageMetadata({
   title: "About Palama — The Story Behind PalamaLab",
   description:
     "How PalamaLab evolved from Palama Persona at Ventures Adventure 2026 into Palama Co-Worker and Palama Browser.",
-};
+  path: "/company/about",
+});
 
 const MILESTONE_FACTS = [
   { label: "Lab & Studio", value: "PalamaLab" },

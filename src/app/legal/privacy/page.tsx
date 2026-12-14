@@ -1,10 +1,7 @@
-import type { Metadata } from "next";
 import { LegalPage } from "../LegalPage";
+import { sitePageMetadata } from "@/lib/site-metadata";
 
-export const metadata: Metadata = {
-  title: "Privacy Policy | PalamaLab",
-  description: "How PalamaLab handles account, task, and service information in Palama products.",
-};
+export const metadata = sitePageMetadata({ title: "Privacy Policy", description: "How PalamaLab handles account, task, and service information in Palama products.", path: "/legal/privacy" });
 
 export default function PrivacyPage() {
   return <LegalPage eyebrow="Privacy" title="Privacy Policy" intro="This policy describes information handled by Palama Co-Worker, Palama Browser, and palamalab.com, why it is used, and the choices available to you." sections={[

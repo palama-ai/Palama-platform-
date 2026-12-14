@@ -30,6 +30,7 @@ const footerColumns: {
       { label: "About Palama", href: "/company/about" },
       { label: "Creator Program", href: "/creators" },
       { label: "Company Overview", href: "/company" },
+      { label: "Contact PalamaLab", href: "/contact" },
       { label: "Newsroom", href: "/news" },
     ]
   },

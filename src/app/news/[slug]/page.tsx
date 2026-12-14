@@ -1,10 +1,25 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowUpRight, Calendar } from "lucide-react";
+import { ArrowUpRight, Calendar } from "lucide-react";
 import { NEWS_ARTICLES, getNewsArticle } from "@/lib/news-articles";
+import { sitePageMetadata } from "@/lib/site-metadata";
+import type { Metadata } from "next";
 
 export function generateStaticParams() {
   return NEWS_ARTICLES.map((article) => ({ slug: article.slug }));
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const article = getNewsArticle(slug);
+  if (!article) return { title: "News article not found", robots: { index: false, follow: false } };
+  return sitePageMetadata({
+    title: article.title,
+    description: article.summary,
+    path: `/news/${article.slug}`,
+    image: article.image,
+    type: "article",
+  });
 }
 
 export default async function NewsArticlePage({
@@ -27,22 +42,6 @@ export default async function NewsArticlePage({
         color: "#ffffff",
       }}
     >
-      <Link
-        href="/news"
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 8,
-          fontSize: "0.86rem",
-          color: "#a1a1aa",
-          textDecoration: "none",
-          marginBottom: 28,
-        }}
-      >
-        <ArrowLeft size={15} />
-        <span>Back to all news</span>
-      </Link>
-
       {/* Meta */}
       <div
         style={{

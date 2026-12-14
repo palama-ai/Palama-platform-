@@ -1,12 +1,13 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Layers, Lock, Monitor, Mic, Sparkles } from "lucide-react";
+import { sitePageMetadata } from "@/lib/site-metadata";
 
-export const metadata: Metadata = {
+export const metadata = sitePageMetadata({
   title: "Company Overview — PalamaLab & Palama",
   description:
     "PalamaLab builds action-first AI desktop and browser software under Palama, including Palama Co-Worker and Palama Browser.",
-};
+  path: "/company",
+});
 
 const ARCHITECTURE_PILLARS = [
   {

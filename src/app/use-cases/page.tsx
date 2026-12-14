@@ -1,13 +1,10 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import WorkflowDemo from "./WorkflowDemo";
 import styles from "./workflow.module.css";
+import { sitePageMetadata } from "@/lib/site-metadata";
 
-export const metadata: Metadata = {
-  title: "Palama use cases | From prompt to result",
-  description: "Explore four Windows workflows, from reconciling invoices and fixing code to organizing browser tabs and drafting a team update.",
-};
+export const metadata = sitePageMetadata({ title: "Palama Use Cases — From Prompt to Result", description: "Explore four Windows workflows, from reconciling invoices and fixing code to organizing browser tabs and drafting a team update.", path: "/use-cases" });
 
 export default function UseCasesPage() {
   return (

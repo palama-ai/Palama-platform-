@@ -1,12 +1,13 @@
-import type { Metadata } from "next";
 import PricingClient from "./PricingClient";
 import { PLANS } from "@/lib/plans";
+import { sitePageMetadata } from "@/lib/site-metadata";
 
-export const metadata: Metadata = {
-  title: "Pricing | Palama",
+export const metadata = sitePageMetadata({
+  title: "Palama Pricing and Plans",
   description:
     "Choose your Palama plan: Access (free), Flow or Prime — more weekly capacity for everyday and demanding AI workflows.",
-};
+  path: "/pricing",
+});
 
 /**
  * The catalog is rendered on the server so the page is complete for visitors

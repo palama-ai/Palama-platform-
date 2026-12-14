@@ -211,6 +211,7 @@ const navStructure: NavItem[] = [
       links: [
         { label: "Creator Program", href: "/creators" },
         { label: "Newsroom", href: "/news" },
+        { label: "Contact PalamaLab", href: "/contact" },
         { label: "Contact Sales", href: "/contact/sales" },
       ]
     }

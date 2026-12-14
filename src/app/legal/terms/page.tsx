@@ -1,10 +1,7 @@
-import type { Metadata } from "next";
 import { LegalPage } from "../LegalPage";
+import { sitePageMetadata } from "@/lib/site-metadata";
 
-export const metadata: Metadata = {
-  title: "Terms of Use | PalamaLab",
-  description: "Terms for using Palama Co-Worker, Palama Browser, and PalamaLab services.",
-};
+export const metadata = sitePageMetadata({ title: "Terms of Use", description: "Terms for using Palama Co-Worker, Palama Browser, and PalamaLab services.", path: "/legal/terms" });
 
 export default function TermsPage() {
   return <LegalPage eyebrow="Legal" title="Terms of Use" intro="These terms explain the rules for using Palama Co-Worker, Palama Browser, and the PalamaLab website. By using a service, you agree to these terms." sections={[
