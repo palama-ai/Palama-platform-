@@ -94,8 +94,8 @@ export function parseFreemiusEvent(payload: unknown, eventId: string): ParsedFre
     .slice(0, 320)
 
   const freemiusUserId = numericId(first(user.id, objects.user_id))
-  const freemiusLicenseId = numericId(first(license.id, objects.license_id))
-  const subscriptionRawId = first(subscription.id, objects.subscription_id)
+  const freemiusLicenseId = numericId(first(license.id, subscription.license_id, payment.license_id, objects.license_id))
+  const subscriptionRawId = first(subscription.id, payment.subscription_id, objects.subscription_id)
   const subscriptionId = subscriptionRawId
     ? `fs:${String(subscriptionRawId)}`
     : freemiusLicenseId
@@ -105,6 +105,7 @@ export function parseFreemiusEvent(payload: unknown, eventId: string): ParsedFre
   const planIdRaw = first(
     subscription.plan_id,
     license.plan_id,
+    payment.plan_id,
     plan.id,
     plan.plan_id,
     root.plan_id

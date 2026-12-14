@@ -122,7 +122,7 @@ export async function POST(request: Request) {
 
     const { data: previous } = await admin
       .from('user_subscriptions')
-      .select('user_id')
+      .select('user_id,freemius_license_id,email')
       .eq('subscription_id', event.subscriptionId)
       .maybeSingle()
 
@@ -133,10 +133,10 @@ export async function POST(request: Request) {
         subscription_id: event.subscriptionId,
         user_id: boundUserId,
         freemius_user_id: event.freemiusUserId,
-        freemius_license_id: event.freemiusLicenseId,
+        freemius_license_id: event.freemiusLicenseId ?? previous?.freemius_license_id ?? null,
         freemius_plan_id: event.freemiusPlanId,
         plan_key: planKey,
-        email: event.email,
+        email: event.email || previous?.email || null,
         cycle: event.cycle,
         status: event.status,
         amount_usd: event.amountUSD,

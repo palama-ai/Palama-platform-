@@ -1,3 +1,5 @@
+import { upgradeLink } from '@/lib/freemius-upgrade'
+import { getAdminClient } from '@/lib/token-usage'
 import { NextResponse } from 'next/server'
 import { resolveBillingUser } from '@/lib/billing-auth'
 import { recordBillingIntent, syncPlanCatalog } from '@/lib/billing'
@@ -40,7 +42,10 @@ export async function POST(request: Request) {
   }
 
   const requestedCycle = String(body.cycle || 'monthly').toLowerCase() as BillingCycle
-  const cycle = ALLOWED_CYCLES.includes(requestedCycle) ? requestedCycle : 'monthly'
+  if (!ALLOWED_CYCLES.includes(requestedCycle)) {
+    return NextResponse.json({ error: 'Invalid billing cycle' }, { status: 400 })
+  }
+  const cycle = requestedCycle
 
   const planId = freemiusPlanIdFor(plan.key, cycle)
   if (!planId) {
@@ -52,6 +57,38 @@ export async function POST(request: Request) {
       },
       { status: 503 }
     )
+  }
+
+  // Read the active subscription directly. Never treat a failed lookup as Free.
+  const unavailable = () => NextResponse.json(
+    { code: 'billing_unavailable', error: 'We could not verify your subscription. Please try again later.' },
+    { status: 503 }
+  )
+  try {
+    const admin = await getAdminClient()
+    if (!admin) return unavailable()
+    const { data, error } = await admin.from('user_subscriptions')
+      .select('subscription_id,freemius_license_id,plan_key,email')
+      .eq('user_id', user.id)
+      .in('plan_key', ['flow', 'prime'])
+      .in('status', ['active', 'trialing', 'past_due'])
+      .or(`current_period_end.is.null,current_period_end.gt.${new Date().toISOString()}`)
+      .order('updated_at', { ascending: false }).limit(1).maybeSingle()
+    if (error) return unavailable()
+    if (data) {
+      if (data.plan_key !== 'flow' || plan.key !== 'prime' || (cycle !== 'monthly' && cycle !== 'annual')) {
+        return NextResponse.json({ code: 'manage_existing_subscription' }, { status: 409 })
+      }
+      if (!user.email_confirmed_at || !user.email) return unavailable()
+      const hosted_url = await upgradeLink(data, user.email, planId, cycle)
+      return NextResponse.json(
+        { upgrade: true, plan: plan.key, cycle, plan_id: planId, hosted_url },
+        { headers: { 'Cache-Control': 'private, no-store' } }
+      )
+    }
+  } catch {
+    // Never log authorized URLs or fall back to purchasing a second subscription.
+    return unavailable()
   }
 
   void syncPlanCatalog()

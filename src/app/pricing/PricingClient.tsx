@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Check, Loader2, ShieldCheck, Sparkles } from "lucide-react";
 
@@ -61,6 +62,7 @@ type StatusDto = {
 };
 
 type CheckoutDto = {
+  upgrade?: boolean;
   plan: string;
   cycle: Cycle;
   plan_id: string;
@@ -129,6 +131,7 @@ export function priceLabel(plan: PlanDto, pricing: PlanPricingDto | null | undef
 }
 
 export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[] }) {
+  const router = useRouter();
   const [status, setStatus] = useState<StatusDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [signedIn, setSignedIn] = useState(false);
@@ -157,6 +160,10 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
   }, []);
 
   useEffect(() => {
+    const onReturn = (event: PageTransitionEvent) => {
+      if (event.persisted) void refresh();
+    };
+    window.addEventListener("pageshow", onReturn);
     let cancelled = false;
     (async () => {
       const data = await refresh();
@@ -165,6 +172,7 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
       if (!data) setStatus(null);
     })();
     return () => {
+      window.removeEventListener("pageshow", onReturn);
       cancelled = true;
       if (pollRef.current) clearTimeout(pollRef.current);
     };
@@ -200,13 +208,13 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
   );
 
   const pollForActivation = useCallback(
-    (planName: string) => {
+    (planName: string, planKey: string) => {
       setActivating(true);
       let attempts = 0;
       const tick = async () => {
         attempts += 1;
         const data = await refresh();
-        if (data?.plan?.active) {
+        if (data?.plan?.active && data.plan.key === planKey) {
           setActivating(false);
           setNotice({ kind: "ok", text: `${planName} is active. Enjoy your new capacity!` });
           return;
@@ -215,7 +223,7 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
           setActivating(false);
           setNotice({
             kind: "err",
-            text: "We received your payment but activation is still pending. It usually completes within a minute — check again shortly or contact support with your receipt.",
+            text: "Your plan change has not been confirmed yet. If you completed payment, refresh this page shortly.",
           });
           return;
         }
@@ -255,10 +263,17 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
         });
         const payload = res.ok ? ((await res.json()) as CheckoutDto) : null;
         if (!res.ok || !payload) {
-          const message = res.status === 503
-            ? "This plan is not available for checkout yet."
-            : "Could not start checkout. Please try again.";
+          const message = res.status === 409
+            ? "You already have an active subscription. Use Manage billing to change it."
+            : "We couldn’t start checkout. Please try again later or contact office@palamalab.com.";
           setNotice({ kind: "err", text: message });
+          return;
+        }
+
+        // An upgrade must use the authorized URL, never the public purchase link.
+        if (payload.upgrade) {
+          if (!payload.hosted_url) throw new Error("Upgrade unavailable");
+          window.location.assign(payload.hosted_url);
           return;
         }
 
@@ -291,7 +306,7 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
                   license_id: license?.id ?? null,
                   license_key: license?.license_key ?? license?.key ?? null,
                   claim_token: claimToken,
-                }).finally(() => pollForActivation(plan.name));
+                }).finally(() => pollForActivation(plan.name, plan.key));
               };
               instance.open(options);
               return;
@@ -309,7 +324,7 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
             kind: "ok",
             text: `Complete your ${plan.name} purchase in the new tab. We activate your plan automatically once the payment is confirmed.`,
           });
-          pollForActivation(plan.name);
+          pollForActivation(plan.name, plan.key);
           return;
         }
         setNotice({ kind: "err", text: "Checkout link unavailable. Please try again later." });
@@ -461,13 +476,15 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
                 const activeCycle = activeCycleFor(plan, planCycle[plan.key]);
                 const activePricing = resolveActivePricing(plan, planCycle[plan.key]);
                 const isCurrent = currentPlan?.key === plan.key;
+                const upgrade = currentPlan?.active && currentPlan.key === "flow" && plan.key === "prime";
+                const downgrade = currentPlan?.active && currentPlan.key === "prime" && plan.key === "flow";
                 const busy = busyPlan === plan.key;
-                const buttonLabel = !plan.is_paid
-                  ? isCurrent
-                    ? "Current plan"
-                    : "Free plan"
+                const buttonLabel = upgrade ? "Upgrade to Prime"
+                  : downgrade ? (checkout?.portalUrl ? "Manage billing" : "Included in Prime")
                   : isCurrent
-                    ? "Current plan"
+                  ? "Current plan"
+                  : !plan.is_paid
+                    ? signedIn ? "Free plan" : "Start for free"
                     : !signedIn
                       ? "Get started"
                       : `Choose ${plan.name.replace("Palama ", "")}`;
@@ -569,8 +586,18 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
 
                     <button
                       type="button"
-                      disabled={busy || isCurrent || !plan.is_paid || (plan.is_paid && !activePricing?.available)}
-                      onClick={() => void startCheckout(plan, activePricing?.cycle ?? "monthly")}
+                      disabled={busy || isCurrent || (downgrade && !checkout?.portalUrl) || (plan.is_paid ? !activePricing?.available : signedIn)}
+                      onClick={() => {
+                        if (downgrade) {
+                          if (checkout?.portalUrl) window.location.assign(checkout.portalUrl);
+                          return;
+                        }
+                        if (!plan.is_paid) {
+                          router.push("/auth/signup");
+                          return;
+                        }
+                        void startCheckout(plan, activePricing?.cycle ?? "monthly");
+                      }}
                       style={{
                         marginTop: 8,
                         width: "100%",
@@ -578,7 +605,7 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
                         borderRadius: 999,
                         fontSize: "0.95rem",
                         fontWeight: 700,
-                        cursor: busy || isCurrent ? "default" : "pointer",
+                        cursor: busy || isCurrent || (!plan.is_paid && signedIn) ? "default" : "pointer",
                         display: "inline-flex",
                         alignItems: "center",
                         justifyContent: "center",
@@ -592,6 +619,11 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
                       {busy && <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} />}
                       {buttonLabel}
                     </button>
+                    {upgrade && (
+                      <small style={{ color: "#a1a1aa", lineHeight: 1.45 }}>
+                        Review your credit for unused Flow time and the amount due before confirming.
+                      </small>
+                    )}
                     {plan.is_paid && status && !checkout?.configured && (
                       <div style={{ fontSize: "0.78rem", color: "#71717a", textAlign: "center", marginTop: -6 }}>
                         Online checkout is not configured yet.
