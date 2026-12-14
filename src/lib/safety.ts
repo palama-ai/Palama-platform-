@@ -2,6 +2,7 @@ import { getAdminClient } from './token-usage'
 import { classify, inputContent, localPolicy, outputContent } from './content-safety'
 
 let degradedNotice = false
+let modeNotice = false
 
 function denied(code:string, message:string, status=403) {
   return Response.json({ error: { code, message } }, {status,headers:{'Cache-Control':'no-store'}})
@@ -23,6 +24,14 @@ export async function safetyCheck(owner:string, path:string, body:unknown, outpu
   // the provider call is skipped. Model output is not pattern-checked here,
   // because those patterns match ordinary prose far too often.
   const degraded = mode === 'degraded'
+  // One line per process, so a log paste proves which env value the deployment
+  // actually loaded instead of forcing a guess.
+  if (!modeNotice) {
+    modeNotice = true
+    const keyChars = (process.env.PALAMA_SAFETY_SERVICE_KEY ?? '').length
+    const moderatorChars = (process.env.OPENAI_MODERATION_API_KEY ?? '').length
+    console.warn(`[safety] mode=${mode} degraded=${degraded} serviceKeyChars=${keyChars} moderatorKeyChars=${moderatorChars}`)
+  }
   try {
     const serviceKeyLen = process.env.PALAMA_SAFETY_SERVICE_KEY?.trim().length || 0
     if ((mode !== 'enforce' && !degraded) || serviceKeyLen < 32) {
