@@ -31,7 +31,7 @@ export type Entitlement = {
 
 export const ENTITLEMENT_ACTIVE_STATUSES = new Set(['active', 'trialing', 'past_due'])
 
-const ENTITLEMENT_TTL_MS = 45_000
+const ENTITLEMENT_TTL_MS = 5_000
 const CATALOG_SYNC_TTL_MS = 5 * 60_000
 const MAX_CACHE_ENTRIES = 5_000
 
@@ -56,7 +56,7 @@ export function freeEntitlement(): Entitlement {
   }
 }
 
-function normalizeEntitlement(raw: unknown): Entitlement {
+export function normalizeEntitlement(raw: unknown): Entitlement {
   const fallback = freeEntitlement()
   if (!raw || typeof raw !== 'object') return fallback
   const row = raw as Record<string, unknown>
@@ -97,7 +97,7 @@ export async function getEntitlement(userId: string): Promise<Entitlement> {
   if (!userId) return freeEntitlement()
 
   const cached = entitlementCache.get(userId)
-  if (cached && Date.now() - cached.at < ENTITLEMENT_TTL_MS) return cached.value
+  if (cached && Date.now() - cached.at < ENTITLEMENT_TTL_MS && (!cached.value.currentPeriodEnd || Date.parse(cached.value.currentPeriodEnd) > Date.now())) return cached.value
 
   let value = freeEntitlement()
   try {

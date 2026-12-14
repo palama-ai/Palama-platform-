@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
-import { getEntitlement, getSubscriptionForUser, isPaidEntitlement, syncPlanCatalog } from '@/lib/billing'
+import { normalizeEntitlement, getEntitlement, getSubscriptionForUser, isPaidEntitlement, syncPlanCatalog } from '@/lib/billing'
 import { publicCheckoutConfig } from '@/lib/freemius'
 import { ACCESS_WEEKLY_BUDGET_USD, PLANS } from '@/lib/plans'
-import { getBudgetStatus } from '@/lib/budget'
+import { autoRenewal, getBudgetSnapshot } from '@/lib/budget'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,11 +38,15 @@ export async function GET(request: Request) {
   // Keep plan_catalog aligned with src/lib/plans.ts (cached, non-blocking).
   void syncPlanCatalog()
 
-  const [entitlement, quota, subscription] = await Promise.all([
-    getEntitlement(user.id),
-    getBudgetStatus(user.id),
+  // Use a single database snapshot for plan and remaining allowance.
+  const [snapshot, subscription] = await Promise.all([
+    getBudgetSnapshot(user.id),
     getSubscriptionForUser(user.id),
   ])
+  const { quota } = snapshot
+  const entitlement = snapshot.entitlement
+    ? normalizeEntitlement(snapshot.entitlement)
+    : await getEntitlement(user.id)
 
   const checkout = publicCheckoutConfig()
 
@@ -50,6 +54,12 @@ export async function GET(request: Request) {
     {
       plan: {
         key: entitlement.planKey,
+        auto_renew: autoRenewal(snapshot.entitlement ?? {
+          is_paid: entitlement.isPaid, status: entitlement.status, cycle: entitlement.cycle,
+          subscription_id: entitlement.subscriptionId, cancel_at_period_end: entitlement.cancelAtPeriodEnd,
+        }),
+        account_email: user.email ?? null,
+        subscription_id: entitlement.subscriptionId,
         name: entitlement.planName,
         is_paid: entitlement.isPaid,
         active: isPaidEntitlement(entitlement),

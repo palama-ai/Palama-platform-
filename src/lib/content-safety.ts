@@ -90,25 +90,39 @@ export async function classify(content: Content, key: string, input: boolean): P
     const normalized = (content.requestText ?? text).normalize('NFKD').replace(/[\p{M}\p{Cf}ـ]/gu,'').replace(/\s+/g,' ')
     for (const [category, pattern] of policy) if (pattern.test(normalized)) return category
   }
-  const parts: unknown[] = []
+  // Batch independent text chunks. A multimodal array represents ONE input,
+  // whereas an array of strings requires one decision per string.
+  const chunks: string[] = []
   for (let i=0; i<text.length; i+=11800) {
     const chunk = text.slice(i,i+12000).trim()
-    if (chunk) parts.push({type:'text',text:chunk})
+    if (chunk) chunks.push(chunk)
   }
-  for (const url of content.images) parts.push({type:'image_url',image_url:{url}})
-  const signal = AbortSignal.timeout(30000)
-  // Bound each multimodal request, preserving overlap across text cuts.
-  for (let i=0;i<parts.length;) {
-    const count = i < parts.length - content.images.length ? 1 : 4
-    const res = await fetch('https://api.openai.com/v1/moderations', {
-      method:'POST', cache:'no-store', redirect:'error', signal,
+  const batches: {input: unknown[], expected: number}[] = []
+  for (let i=0; i<chunks.length; i+=4) {
+    const batch = chunks.slice(i,i+4)
+    batches.push({input:batch.length === 1 ? [{type:'text',text:batch[0]}] : batch, expected:batch.length})
+  }
+  for (let i=0; i<content.images.length; i+=4) {
+    batches.push({input:content.images.slice(i,i+4).map(url=>({type:'image_url',image_url:{url}})),expected:1})
+  }
+  for (const batch of batches) {
+    const check = () => fetch('https://api.openai.com/v1/moderations', {
+      method:'POST', cache:'no-store', redirect:'error', signal: AbortSignal.timeout(20000),
       headers:{ Authorization:'Bearer '+key, 'Content-Type':'application/json' },
-      body:JSON.stringify({model:'omni-moderation-latest',input:parts.slice(i,i+count)}),
+      body:JSON.stringify({model:'omni-moderation-latest',input:batch.input}),
     })
-    i += count
-    if (!res.ok) throw Error('Safety service unavailable')
+    let res = await check()
+    if ([429,502,503,504].includes(res.status)) {
+      const retry = res.headers.get('retry-after')
+      if (!retry || /^[0-3]$/.test(retry)) {
+        await res.body?.cancel()
+        await new Promise(resolve=>setTimeout(resolve, retry ? Number(retry)*1000 : 900))
+        res = await check()
+      }
+    }
+    if (!res.ok) throw Error('Moderation HTTP ' + res.status)
     const {results} = await res.json()
-    if (!Array.isArray(results) || !results.length) throw Error('No safety result')
+    if (!Array.isArray(results) || results.length !== batch.expected) throw Error('Incomplete safety results')
     for (const result of results) {
       if (typeof result?.flagged !== 'boolean') throw Error('Invalid safety result')
       if (result.flagged) return Object.entries(result.categories || {}).find(([,v])=>v===true)?.[0] || 'flagged'

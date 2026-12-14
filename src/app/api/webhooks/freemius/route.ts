@@ -77,6 +77,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ received: true, ignored: true })
   }
 
+  if (event.subscriptionId.startsWith('evt:') || !/^(license|payment|subscription)\./i.test(event.type)) {
+    return NextResponse.json({ received: true, ignored: true })
+  }
   const admin = await getAdminClient()
   if (!admin) {
     return NextResponse.json({ error: 'Billing database unavailable' }, { status: 503 })
@@ -93,14 +96,14 @@ export async function POST(request: Request) {
   try {
     const { data: existing } = await admin
       .from('billing_events')
-      .select('event_id')
+      .select('event_id,processed')
       .eq('event_id', eventId)
       .maybeSingle()
-    if (existing) {
+    if (existing?.processed) {
       return NextResponse.json({ received: true, duplicate: true })
     }
 
-    const { error: logError } = await admin.from('billing_events').insert({
+    const { error: logError } = existing ? { error: null } : await admin.from('billing_events').insert({
       event_id: eventId,
       type: event.type,
       payload,
@@ -118,31 +121,57 @@ export async function POST(request: Request) {
     // Catalog sync first: a newly configured plan id must resolve before the
     // subscription row is written, otherwise the buyer would stay on Access.
     await syncPlanCatalog(true)
-    const planKey = await resolvePlanKey(event.freemiusPlanId)
+    const resolvedKey = await resolvePlanKey(event.freemiusPlanId)
 
-    const { data: previous } = await admin
-      .from('user_subscriptions')
-      .select('user_id,freemius_license_id,email')
-      .eq('subscription_id', event.subscriptionId)
-      .maybeSingle()
+    // Freemius dashboard events often carry only a license id, with no user.
+    const fields = 'subscription_id,user_id,freemius_user_id,freemius_license_id,email,plan_key,current_period_end,cycle,status,freemius_plan_id,cancel_at_period_end,amount_usd'
+    const { data: direct, error: lookupError } = await admin.from('user_subscriptions')
+      .select(fields).eq('subscription_id', event.subscriptionId).maybeSingle()
+    if (lookupError) throw lookupError
+    const licenseId = event.freemiusLicenseId ?? direct?.freemius_license_id
+    const alias = 'lic:' + licenseId
+    const { data: related, error: relatedError } = licenseId
+      ? await admin.from('user_subscriptions').select(fields).eq('freemius_license_id', licenseId)
+          .order('updated_at', { ascending: false })
+      : { data: [], error: null }
+    if (relatedError) throw relatedError
+    const licenseRow = related?.find((r: { subscription_id: string }) => r.subscription_id === alias)
+    const subscription = related?.find((r: { subscription_id: string }) => r.subscription_id.startsWith('fs:'))
+    const licenseOnly = event.subscriptionId === alias
+    const previous = (licenseOnly ? subscription : direct) ?? direct ?? licenseRow
+    const target = licenseOnly && subscription ? subscription.subscription_id : event.subscriptionId
+    const terminal = event.status === 'refunded' || event.status === 'expired' || (event.status === 'cancelled' && !event.cancelAtPeriodEnd)
+    const renewalStopped = previous?.cancel_at_period_end && event.type !== 'subscription.created'
 
-    const boundUserId = previous?.user_id || (await resolveUserByEmail(event.email)) || null
+    const cancellation = !terminal && (event.cancelAtPeriodEnd || renewalStopped)
+    const planKey = !event.freemiusPlanId ? previous?.plan_key ?? resolvedKey : resolvedKey
+    // A delayed cancellation must not restore access after a refund or trial termination.
+    if (!terminal && (cancellation || event.type === 'license.updated') && ['refunded', 'expired', 'cancelled'].includes(previous?.status)) {
+      await admin.from('billing_events').update({ processed: true }).eq('event_id', eventId)
+      return NextResponse.json({ received: true, ignored: true })
+    }
+    const end = event.currentPeriodEnd ?? previous?.current_period_end ?? null
+    const trial = previous?.status === 'trialing'
+    const status = cancellation
+      ? (!trial && end && Date.parse(end) > Date.now() ? 'active' : 'cancelled')
+      : event.status
+    const boundUserId = previous?.user_id || licenseRow?.user_id || (await resolveUserByEmail(event.email)) || null
 
     const { error: upsertError } = await admin.from('user_subscriptions').upsert(
       {
-        subscription_id: event.subscriptionId,
+        subscription_id: target,
         user_id: boundUserId,
-        freemius_user_id: event.freemiusUserId,
+        freemius_user_id: event.freemiusUserId ?? previous?.freemius_user_id ?? null,
         freemius_license_id: event.freemiusLicenseId ?? previous?.freemius_license_id ?? null,
-        freemius_plan_id: event.freemiusPlanId,
+        freemius_plan_id: event.freemiusPlanId ?? previous?.freemius_plan_id ?? null,
         plan_key: planKey,
         email: event.email || previous?.email || null,
-        cycle: event.cycle,
-        status: event.status,
-        amount_usd: event.amountUSD,
+        cycle: event.cycle ?? previous?.cycle ?? null,
+        status,
+        amount_usd: event.amountUSD ?? previous?.amount_usd ?? null,
         currency: event.currency,
-        current_period_end: event.currentPeriodEnd,
-        cancel_at_period_end: event.cancelAtPeriodEnd,
+        current_period_end: cancellation && trial ? null : end,
+        cancel_at_period_end: Boolean(cancellation),
         raw: payload,
         updated_at: new Date().toISOString(),
       },
@@ -156,7 +185,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Could not store subscription' }, { status: 500 })
     }
 
-    await admin.from('billing_events').update({ processed: true }).eq('event_id', eventId)
+    // Retire the duplicate license row so it cannot resurrect the paid budget.
+    // A revoked license also ends all entitlements that depend on that license.
+    if (licenseId && (terminal && licenseOnly || (target !== alias && licenseRow))) {
+      let others = admin.from('user_subscriptions')
+        .update({ status: terminal ? status : 'cancelled', cancel_at_period_end: false })
+        .eq('freemius_license_id', licenseId).neq('subscription_id', target)
+        .in('status', ['active','trialing','past_due'])
+      if (!(terminal && licenseOnly)) others = others.eq('subscription_id', alias)
+      const { error } = await others
+      if (error) throw error
+    }
+    const { error: processedError } = await admin.from('billing_events')
+      .update({ processed: true, error: null }).eq('event_id', eventId)
+    if (processedError) throw processedError
 
     if (boundUserId) {
       invalidateEntitlement(boundUserId)
@@ -167,7 +209,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       received: true,
       plan: planKey,
-      status: event.status,
+      status,
       bound: Boolean(boundUserId),
     })
   } catch (error) {

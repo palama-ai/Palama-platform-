@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import CancelSubscription from "./CancelSubscription";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -46,6 +47,9 @@ type StatusDto = {
     active: boolean;
     status: string;
     current_period_end: string | null;
+    account_email: string | null;
+    subscription_id: string | null;
+    auto_renew: boolean | null;
     cancel_at_period_end: boolean;
     cycle: string | null;
     usage_multiplier: number;
@@ -139,6 +143,7 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
   const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [activating, setActivating] = useState(false);
   const [planCycle, setPlanCycle] = useState<Record<string, Cycle>>({});
+  const [cancelRequested, setCancelRequested] = useState(false);
   const [fromDesktop, setFromDesktop] = useState(false);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -179,6 +184,7 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
   }, [refresh]);
 
   useEffect(() => {
+    setCancelRequested(new URLSearchParams(window.location.search).get("cancel") === "1");
     setFromDesktop(new URLSearchParams(window.location.search).get("from") === "desktop");
   }, []);
 
@@ -295,6 +301,7 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
                 user_email: payload.email || undefined,
                 currency: "USD",
                 billing_cycle: cycle,
+                always_show_renewals_amount: true,
               };
               // `success` is the documented completion callback; every other
               // key is harmless if the SDK ignores it.
@@ -382,6 +389,11 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
         </div>
       )}
 
+      {!loading && !signedIn && cancelRequested && (
+        <p style={{ textAlign: "center", padding: 16 }}>
+          <Link style={{textDecoration:"underline"}} href="/auth/login?next=%2Fpricing%3Ffrom%3Ddesktop%26cancel%3D1">Sign in to manage your subscription</Link>
+        </p>
+      )}
       {currentPlan?.active && (
         <div style={{ maxWidth: 1080, margin: "0 auto 18px", padding: "0 20px" }}>
           <div
@@ -406,13 +418,14 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
                 <div style={{ fontSize: "0.8rem", color: "#a1a1aa" }}>
                   {Math.round(status?.quota?.remaining_percent ?? 0)}% of this week&apos;s allowance remaining
                   {currentPlan.current_period_end
-                    ? ` · renews ${new Date(currentPlan.current_period_end).toLocaleDateString()}`
+                    ? ` · ${currentPlan.auto_renew ? "renews" : "ends"} ${new Date(currentPlan.current_period_end).toLocaleDateString()}`
                     : ""}
-                  {currentPlan.cancel_at_period_end ? " · cancels at period end" : ""}
+
                 </div>
               </div>
             </div>
-            <div style={{ display: "flex", gap: 10 }}>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+              <CancelSubscription key={currentPlan.subscription_id} plan={currentPlan} portal={checkout?.portalUrl} refresh={refresh} />
               <Link
                 href="/dashboard"
                 style={{
@@ -619,6 +632,11 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
                       {busy && <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} />}
                       {buttonLabel}
                     </button>
+                    {plan.is_paid && !isCurrent && !downgrade && activePricing && (
+                      <small style={{color:"#a1a1aa",lineHeight:1.45,textAlign:"center"}}>
+                        Renews automatically {activeCycle === "annual" ? "every year" : "each month"} until cancelled.
+                      </small>
+                    )}
                     {upgrade && (
                       <small style={{ color: "#a1a1aa", lineHeight: 1.45 }}>
                         Review your credit for unused Flow time and the amount due before confirming.

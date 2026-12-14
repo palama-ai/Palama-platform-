@@ -995,6 +995,9 @@ export default function DashboardPage() {
                     ? "Limit Reached"
                     : `Resets in ${resetCountdown.days}d ${resetCountdown.hours}h ${resetCountdown.minutes}m`}
                 </span>
+                {billing?.plan.active && !billing.plan.cancel_at_period_end && (
+                  <Link href="/pricing?cancel=1" style={{fontSize:"0.8rem",textDecoration:"underline"}}>Cancel subscription</Link>
+                )}
                 <Link
                   href="/pricing"
                   style={{

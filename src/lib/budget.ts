@@ -26,6 +26,8 @@ export type BudgetPlan = {
   name: string
   is_paid: boolean
   status: string
+  auto_renew: boolean | null
+  cancel_at_period_end: boolean
   current_period_end: string | null
 }
 
@@ -345,6 +347,14 @@ export function costFromUsage(
   return clampUSD(prompt * price.prompt + completion * price.completion, 0, MAX_MONEY_USD)
 }
 
+// Only a recurring Freemius subscription can renew. A standalone license is not proof.
+export function autoRenewal(plan: Record<string, unknown>): boolean | null {
+  if (plan.is_paid !== true || ['0', 'lifetime'].includes(String(plan.cycle))) return null
+  if (plan.cancel_at_period_end === true) return false
+  if (!['active','trialing'].includes(String(plan.status))) return null
+  return /^fs:[1-9]\d*$/.test(String(plan.subscription_id)) ? true : null
+}
+
 /** Read the resolved plan block returned by weekly_budget_status(). */
 function readPlan(raw: unknown): BudgetPlan | null {
   const record = readRpcObject(raw)
@@ -355,6 +365,8 @@ function readPlan(raw: unknown): BudgetPlan | null {
     name: String(plan.plan_name || 'Palama Access'),
     is_paid: plan.is_paid === true,
     status: String(plan.status || 'none'),
+    auto_renew: autoRenewal(plan),
+    cancel_at_period_end: plan.cancel_at_period_end === true,
     current_period_end: plan.current_period_end ? String(plan.current_period_end) : null,
   }
 }
@@ -375,10 +387,11 @@ export function normalizeBudgetStatus(raw: unknown, now = new Date()): BudgetSta
   const charged = clampUSD(used + reserved)
   // Plan allowance comes from the RPC (plan_catalog). Only fall back to the
   // Access default when an older RPC row omitted it.
-  const budget = Math.max(
-    numberField('weekly_budget_usd', 'budget_usd') || WEEKLY_BUDGET_USD,
-    0.000001
-  )
+  const plan = readPlan(record)
+  const allowance = numberField('weekly_budget_usd', 'budget_usd') || WEEKLY_BUDGET_USD
+  // Never display a stale paid allowance alongside the Access plan.
+  const budget = Math.max(0.000001, plan && (!plan.is_paid || plan.key === 'access')
+    ? Math.min(allowance, WEEKLY_BUDGET_USD) : allowance)
   const remaining = clampUSD(budget - charged, 0, budget)
   const usedPercent = Math.min(100, Math.round((charged / budget) * 10000) / 100)
   const rawExceeded = record.is_exceeded === true || record.allowed === false
@@ -398,7 +411,7 @@ export function normalizeBudgetStatus(raw: unknown, now = new Date()): BudgetSta
     used_tokens: Math.max(0, Math.floor(numberField('used_tokens'))),
     total_quota: 0,
     remaining_tokens: null,
-    plan: readPlan(record),
+    plan,
   }
 }
 
@@ -559,20 +572,25 @@ export async function settleBudget(
 }
 
 /** Full contract for GET /api/usage/quota. Fails closed when DB verification fails. */
-export async function getBudgetStatus(userId: string): Promise<BudgetStatus> {
-  if (!userId) return unknownBudgetStatus()
+export async function getBudgetSnapshot(userId: string) {
+  const unavailable = () => ({quota: unknownBudgetStatus(), entitlement: null})
+  if (!userId) return unavailable()
   try {
     const admin = await budgetAdmin()
-    if (!admin) return unknownBudgetStatus()
+    if (!admin) return unavailable()
     const { data, error } = await admin.rpc('weekly_budget_status', {
       p_user_id: userId,
       p_week_start: weekStartUTC().toISOString(),
     })
-    if (error) return unknownBudgetStatus()
+    if (error) return unavailable()
     const record = readRpcObject(data)
-    if (!record) return unknownBudgetStatus()
-    return normalizeBudgetStatus(record)
+    if (!record) return unavailable()
+    return { quota: normalizeBudgetStatus(record), entitlement: readRpcObject(record.plan) }
   } catch {
-    return unknownBudgetStatus()
+    return unavailable()
   }
+}
+
+export async function getBudgetStatus(userId: string): Promise<BudgetStatus> {
+  return (await getBudgetSnapshot(userId)).quota
 }

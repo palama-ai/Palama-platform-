@@ -5,29 +5,51 @@ function denied(code:string, message:string, status=403) {
   return Response.json({ error: { code, message } }, {status,headers:{'Cache-Control':'no-store'}})
 }
 
+// All failures keep the 503 status (fail closed), but the machine-readable
+// code names the exact branch so deployment problems are diagnosable from
+// logs without exposing any secret or content.
+function unavailable(code:string, detail?:string) {
+  if (detail) console.warn(`[safety] ${code}: ${String(detail).slice(0,200)}`)
+  return denied(code,'Could not check this request. Please try again later.',503)
+}
+
 export async function safetyCheck(owner:string, path:string, body:unknown, output?:string) {
   const mode = process.env.PALAMA_SAFETY_MODE?.trim()
   if (!mode || mode === 'off') return null
-  const unavailable = () => denied('safety_unavailable','Could not check this request. Please try again later.',503)
   try {
-    if (mode !== 'enforce' || (process.env.PALAMA_SAFETY_SERVICE_KEY?.trim().length || 0) < 32) return unavailable()
+    const serviceKeyLen = process.env.PALAMA_SAFETY_SERVICE_KEY?.trim().length || 0
+    if (mode !== 'enforce' || serviceKeyLen < 32) {
+      return unavailable('safety_not_configured', `mode=${mode || 'unset'} serviceKeyChars=${serviceKeyLen}`)
+    }
     const db = await getAdminClient()
-    if (!db) return unavailable()
+    if (!db) return unavailable('safety_data_unavailable','service-role client unavailable')
     const {data,error} = await db.from('safety_holds').select('user_id').eq('user_id',owner).maybeSingle()
-    if (error) return unavailable()
+    if (error) return unavailable('safety_data_unavailable', error.message)
     if (data) return denied('account_suspended','AI access is suspended. Contact office@palamalab.com to request a review.')
     if (path === '/models') return null
     if (path !== '/chat/completions' && path !== '/images/generations') {
       return denied('unsupported_media','This media type is unavailable while safety checks are enabled.')
     }
     const image = path === '/images/generations'
-    const content = output === undefined ? inputContent(body,image) : outputContent(output,image)
-    const reason = await classify(content,process.env.OPENAI_MODERATION_API_KEY?.trim() || '',output === undefined)
+    const moderatorKey = process.env.OPENAI_MODERATION_API_KEY?.trim() || ''
+    if (!moderatorKey) return unavailable('safety_moderation_not_configured','OPENAI_MODERATION_API_KEY missing')
+    let reason: string | null
+    try {
+      const content = output === undefined ? inputContent(body,image) : outputContent(output,image)
+      reason = await classify(content, moderatorKey, output === undefined)
+    } catch (e) {
+      const detail = e instanceof Error ? e.message : ''
+      const reason = /^(Moderation HTTP [0-9]{3}|Incomplete safety results|Cannot verify content|Unsupported content|Invalid image|Inline images required|Unsupported image|Unexpected output)$/.test(detail)
+        ? detail : e instanceof Error ? e.name : 'Unknown'
+      return unavailable('safety_check_failed', (output === undefined ? 'input ' : 'output ') + reason)
+    }
     if (!reason) return null
     const {error:logError} = await db.from('safety_events').insert({
       user_id:owner,kind:output === undefined ? 'input':'output',reason:reason.slice(0,120),
     })
-    if (logError) return unavailable()
+    if (logError) return unavailable('safety_log_failed', logError.message)
     return denied('content_blocked','Content blocked by safety checks. If this is a mistake, request a review at www.palamalab.com/report.')
-  } catch { return unavailable() }
+  } catch (e) {
+    return unavailable('safety_unavailable', e instanceof Error ? e.message : String(e))
+  }
 }

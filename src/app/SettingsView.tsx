@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect } from "react";
+import CancelSubscription, { type BillingPlan } from "./pricing/CancelSubscription";
+import { useCallback, useState, useEffect } from "react";
 import {
   User, Brain, Palette, CreditCard, Users, Shield, BookOpen, Gift, Database,
   MessageCircle, Info, Plug, Settings, LogOut, Globe, Mail, Lock, Eye, X,
@@ -449,27 +450,31 @@ function AppearancePage() {
 }
 
 function BillingPage() {
-  return (<div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-    <SectionCard title="Current Plan">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "rgba(46,123,255,0.06)", border: "1px solid rgba(46,123,255,0.15)", borderRadius: 10, padding: "16px 20px" }}>
-        <div><div style={{ fontSize: "1rem", fontWeight: 600, color: "var(--text-primary)" }}>Free Plan</div><div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>Early access desktop workspace</div></div>
-        <button style={{ padding: "8px 20px", borderRadius: 8, border: "none", background: "var(--signal)", color: "#fff", fontSize: "0.8rem", fontWeight: 600, cursor: "pointer" }}>Upgrade</button>
+  const [billing, setBilling] = useState<{plan: BillingPlan; checkout: {portalUrl?: string}; quota: {used_percent: number|null}} | null>(null);
+  const [failed, setFailed] = useState(false);
+  const refresh = useCallback(async () => {
+    try {
+      const res = await fetch("/api/billing/status", {cache:"no-store"});
+      if (!res.ok) throw Error();
+      setBilling(await res.json());
+      setFailed(false);
+    } catch { setFailed(true); }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+  const plan = billing?.plan;
+  return <SectionCard title="Current Plan">
+    {failed && <button onClick={refresh}>Unable to load billing. Retry</button>}
+    {!failed && !plan && "Loading…"}
+    {plan && billing && <>
+      <strong>{plan.name}</strong>
+      {plan.current_period_end && <p>{plan.auto_renew ? "Renews" : "Ends"} {new Date(plan.current_period_end).toLocaleDateString()}</p>}
+      {billing.quota.used_percent != null && <p>Weekly usage · {billing.quota.used_percent}%</p>}
+      <div style={{display:"flex",alignItems:"center",gap:16,flexWrap:"wrap",marginTop:16}}>
+        <a href="/pricing">{plan.active ? "Manage plan" : "Upgrade"}</a>
+        <CancelSubscription key={plan.subscription_id} plan={plan} portal={billing.checkout.portalUrl} refresh={refresh} />
       </div>
-    </SectionCard>
-    <SectionCard title="Usage This Month">
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem" }}>
-        <span style={{ color: "var(--text-secondary)" }}>Compute time</span><span style={{ color: "var(--text-primary)", fontWeight: 500 }}>0h 42m / 3h</span>
-      </div>
-      <div style={{ height: 6, borderRadius: 3, background: "var(--border-subtle)", overflow: "hidden" }}><div style={{ width: "23%", height: "100%", borderRadius: 3, background: "linear-gradient(90deg, var(--signal), #00d488)" }} /></div>
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.85rem" }}>
-        <span style={{ color: "var(--text-secondary)" }}>API calls</span><span style={{ color: "var(--text-primary)", fontWeight: 500 }}>1,247 / 10,000</span>
-      </div>
-      <div style={{ height: 6, borderRadius: 3, background: "var(--border-subtle)", overflow: "hidden" }}><div style={{ width: "12%", height: "100%", borderRadius: 3, background: "linear-gradient(90deg, var(--signal), #00d488)" }} /></div>
-    </SectionCard>
-    <SectionCard title="Payment Methods">
-      <ActionRow icon={<CreditCard size={16} />} label="No payment method" desc="Add a card to upgrade your plan" action="Add Card" />
-    </SectionCard>
-  </div>);
+    </>}
+  </SectionCard>;
 }
 
 function PublicChatsPage() {

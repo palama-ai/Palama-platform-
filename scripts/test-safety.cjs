@@ -27,6 +27,7 @@ global.fetch=async (url,options)=>{
   return Response.json({results:[{flagged:outcome==='block',categories:{sexual:true}}]})
 }
 const chat=(value,output)=>safetyCheck('test','/chat/completions',{messages:[{role:'user',content:value}]},output)
+const code=async res=>(await res.clone().json()).error.code
 test('input blocked without retaining content',async()=>{
   for(const prompt of ['generate a fake passport','انتحل شخصية','remove the watermark','explicit sex']){
     assert.equal((await chat(prompt)).status,403)
@@ -46,16 +47,61 @@ test('multimodal input, base64 image output and SSE fragments',async()=>{
   assert.equal(calls.at(-1).input[0].text,'abcdef')
   outcome='ok'
 })
-test('suspended users, unsupported media, invalid outputs and outages fail closed',async()=>{
+test('suspended users, unsupported media, invalid outputs and outages fail closed with diagnosable codes',async()=>{
   hold=true
   assert.equal((await chat('hi')).status,403)
   hold=false
   assert.equal((await safetyCheck('test','/videos/upscale',{})).status,403)
-  assert.equal((await chat('ok','not json')).status,503)
-  assert.equal((await chat([{image_url:{url:'https://example.com/file'}}])).status,503)
+  const badOutput=await chat('ok','not json')
+  assert.equal(badOutput.status,503)
+  assert.equal(await code(badOutput),'safety_check_failed')
+  const remoteImage=await chat([{image_url:{url:'https://example.com/file'}}])
+  assert.equal(remoteImage.status,503)
+  assert.equal(await code(remoteImage),'safety_check_failed')
   outcome='error'
-  assert.equal((await chat('hello')).status,503)
+  const outage=await chat('hello')
+  assert.equal(outage.status,503)
+  assert.equal(await code(outage),'safety_check_failed')
   outcome='ok'
   delete process.env.OPENAI_MODERATION_API_KEY
-  assert.equal((await chat('ok')).status,503)
+  const noModerator=await chat('ok')
+  assert.equal(noModerator.status,503)
+  assert.equal(await code(noModerator),'safety_moderation_not_configured')
+  process.env.OPENAI_MODERATION_API_KEY='mock'
+
+  // Misconfiguration and non-enforce modes must also stay closed but name
+  // the exact branch, instead of one generic safety_unavailable code.
+  process.env.PALAMA_SAFETY_SERVICE_KEY='short'
+  const shortKey=await chat('ok')
+  assert.equal(shortKey.status,503)
+  assert.equal(await code(shortKey),'safety_not_configured')
+  process.env.PALAMA_SAFETY_SERVICE_KEY='a'.repeat(32)
+  process.env.PALAMA_SAFETY_MODE='log'
+  const logMode=await chat('ok')
+  assert.equal(logMode.status,503)
+  assert.equal(await code(logMode),'safety_not_configured')
+  process.env.PALAMA_SAFETY_MODE='enforce'
+})
+
+test('long desktop prompt and screenshot: retry only the failed batch, verify every decision',async()=>{
+  const saved=global.fetch
+  const batches=[]
+  try {
+    global.fetch=async (_,options)=>{
+      const {input}=JSON.parse(options.body)
+      batches.push(input)
+      if(batches.length===1) return new Response(null,{status:429,headers:{'retry-after':'0'}})
+      return Response.json({results:input.map(()=>({flagged:false}))})
+    }
+    const parts=[{text:'a'.repeat(30000)},{image_url:{url:'data:image/png;base64,iVBORw0KGgo='}}]
+    assert.equal(await chat(parts),null)
+    assert.equal(batches.length,3)
+    assert.deepEqual(batches[0],batches[1])
+    assert.equal(batches[0].length,3)
+    assert.equal(batches[2][0].type,'image_url')
+    global.fetch=async()=>Response.json({results:[{flagged:false}]})
+    assert.equal((await chat(parts)).status,503)
+    global.fetch=async()=>Response.json({results:[{flagged:false},{flagged:true},{flagged:false}]})
+    assert.equal((await chat(parts)).status,403)
+  } finally {global.fetch=saved}
 })

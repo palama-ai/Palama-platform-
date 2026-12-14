@@ -64,9 +64,11 @@ function normalizeStatus(type: string, raw: unknown): {
   cancelAtPeriodEnd: boolean
 } {
   if (/refund/i.test(type)) return { status: 'refunded', cancelAtPeriodEnd: true }
+  if (/license\.(?:cancelled|canceled|deleted|revoked)$/i.test(type)) return { status: 'cancelled', cancelAtPeriodEnd: false }
   if (/expired/i.test(type)) return { status: 'expired', cancelAtPeriodEnd: false }
   if (/fail/i.test(type)) return { status: 'failed', cancelAtPeriodEnd: false }
 
+  if (/subscription\.cancel(?:led|ed)$/i.test(type)) return { status: 'cancelled', cancelAtPeriodEnd: true }
   const value = String(raw || '').trim().toLowerCase()
   if (STATUSES.has(value)) return { status: value, cancelAtPeriodEnd: value === 'cancelled' }
   if (value === 'canceled') return { status: 'cancelled', cancelAtPeriodEnd: true }
@@ -79,6 +81,7 @@ function normalizeStatus(type: string, raw: unknown): {
 
 export function parseFreemiusEvent(payload: unknown, eventId: string): ParsedFreemiusEvent {
   const root = asObject(payload)
+  const data = asObject(root.data)
   const objects = asObject(root.objects)
   const user = asObject(first(objects.user, root.user))
   const subscription = asObject(first(objects.subscription, root.subscription))
@@ -93,9 +96,9 @@ export function parseFreemiusEvent(payload: unknown, eventId: string): ParsedFre
     .toLowerCase()
     .slice(0, 320)
 
-  const freemiusUserId = numericId(first(user.id, objects.user_id))
-  const freemiusLicenseId = numericId(first(license.id, subscription.license_id, payment.license_id, objects.license_id))
-  const subscriptionRawId = first(subscription.id, payment.subscription_id, objects.subscription_id)
+  const freemiusUserId = numericId(first(user.id, objects.user_id, subscription.user_id, license.user_id, data.user_id))
+  const freemiusLicenseId = numericId(first(license.id, subscription.license_id, payment.license_id, objects.license_id, data.license_id, root.license_id))
+  const subscriptionRawId = first(subscription.id, payment.subscription_id, objects.subscription_id, data.subscription_id, root.subscription_id)
   const subscriptionId = subscriptionRawId
     ? `fs:${String(subscriptionRawId)}`
     : freemiusLicenseId
@@ -118,18 +121,20 @@ export function parseFreemiusEvent(payload: unknown, eventId: string): ParsedFre
       subscription.expires_at,
       subscription.expiration,
       license.expiration,
-      payment.expiration
+      payment.expiration,
+      subscription.next_payment
     )
   )
 
+  const revoked = [true, 1, '1', 'true'].includes(license.is_cancelled ?? license.is_canceled)
   const normalized = normalizeStatus(
-    type,
-    first(subscription.status, license.status, root.status)
+    revoked && !/refund|expired/i.test(type) ? 'license.cancelled' : type,
+    (subscription.canceled_at || subscription.cancelled_at) ? 'cancelled' : first(subscription.status, license.status, root.status)
   )
   // Cancelled subscriptions keep their paid features until the current period
   // ends; only then do they stop being entitled. Refunds/expiry are final.
   const status =
-    normalized.status === 'cancelled' &&
+    normalized.cancelAtPeriodEnd && normalized.status === 'cancelled' &&
     currentPeriodEnd &&
     Date.parse(currentPeriodEnd) > Date.now()
       ? 'active'
@@ -140,7 +145,7 @@ export function parseFreemiusEvent(payload: unknown, eventId: string): ParsedFre
   const amountRaw = first(payment.amount, subscription.price?.amount, plan.price?.amount)
   const amountNumber = Number(amountRaw)
   const amountUSD =
-    Number.isFinite(amountNumber) && amountNumber >= 0
+    amountRaw !== null && Number.isFinite(amountNumber) && amountNumber >= 0
       ? Math.round((amountNumber > 1000 ? amountNumber / 100 : amountNumber) * 100) / 100
       : null
 
@@ -151,7 +156,8 @@ export function parseFreemiusEvent(payload: unknown, eventId: string): ParsedFre
     freemiusUserId,
     freemiusLicenseId,
     freemiusPlanId,
-    cycle: cycleRaw ? String(cycleRaw).toLowerCase().slice(0, 20) : null,
+    cycle: cycleRaw == null ? null : ({'0':'lifetime','1':'monthly','12':'annual'} as Record<string,string>)[String(cycleRaw)]
+      ?? String(cycleRaw).toLowerCase().slice(0, 20),
     status,
     cancelAtPeriodEnd: normalized.cancelAtPeriodEnd,
     currentPeriodEnd,

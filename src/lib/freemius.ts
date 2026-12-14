@@ -76,6 +76,7 @@ export function buildHostedCheckoutUrl(options: {
     if (options.email) url.searchParams.set('user_email', options.email)
     url.searchParams.set('currency', 'USD')
     url.searchParams.set('billing_cycle', options.cycle)
+    if (options.cycle !== 'lifetime') url.searchParams.set('always_show_renewals_amount', 'true')
     return url.toString()
   } catch {
     return base

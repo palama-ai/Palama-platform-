@@ -8,7 +8,7 @@ import { getPlanByKey, type BillingCycle, type PlanKey } from '@/lib/plans'
 
 export const dynamic = 'force-dynamic'
 
-const ALLOWED_CYCLES: BillingCycle[] = ['monthly', 'annual', 'lifetime']
+const ALLOWED_CYCLES: BillingCycle[] = ['monthly', 'annual']
 
 /**
  * POST /api/billing/checkout

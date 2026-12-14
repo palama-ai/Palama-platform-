@@ -55,7 +55,7 @@ const worker = globalThis as typeof globalThis & { __palamaBufferedRequests?: nu
 export async function withBufferedRequestSlot(run: () => Promise<Response>): Promise<Response> {
   const active = worker.__palamaBufferedRequests ?? 0
   if (active >= MAX_BUFFERED_REQUESTS) {
-    return NextResponse.json({ error: 'Palama is busy. Please retry shortly.' }, {
+    return NextResponse.json({ code: 'gateway_busy', error: 'Palama is busy. Please retry shortly.' }, {
       status: 503,
       headers: { 'Retry-After': '2' },
     })
