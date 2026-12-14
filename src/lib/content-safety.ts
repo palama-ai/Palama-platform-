@@ -113,14 +113,20 @@ async function discard(res: Response | null) {
 // Only the body tells them apart, and the difference decides whether waiting
 // can possibly help. Returns the provider's own machine-readable code.
 const PERMANENT = ['insufficient_quota','billing_hard_limit_reached','account_deactivated']
-async function failureReason(res: Response) {
+async function failureReason(res: Response): Promise<{code: string, note: string}> {
   try {
-    const parsed = JSON.parse((await res.text()).slice(0, 2000))
+    const parsed = JSON.parse((await res.text()).slice(0, 4000))
     const err = parsed?.error ?? parsed
     const code = typeof err?.code === 'string' ? err.code
       : typeof err?.type === 'string' ? err.type : ''
-    return /^[a-z0-9_]{1,64}$/.test(code) ? code : ''
-  } catch { return '' }
+    const message = typeof err?.message === 'string' ? err.message : ''
+    return {
+      code: /^[a-z0-9_]{1,64}$/.test(code) ? code : '',
+      // The status code alone never separates an oversized payload from a
+      // quota rejection; the provider's own sentence does.
+      note: message.replace(/\s+/g, ' ').slice(0, 160),
+    }
+  } catch { return { code: '', note: '' } }
 }
 // The pattern half of the check is local, free and independent of the
 // provider, so it survives a moderation outage.
@@ -175,6 +181,9 @@ export async function classify(content: Content, key: string, input: boolean): P
     let res: Response | null = null
     let lastStatus = 0
     let lastCode = ''
+    let lastNote = ''
+    const failText = (status: number) => 'Moderation HTTP ' + status
+      + (lastCode ? ' (' + lastCode + ')' : '') + (lastNote ? ': ' + lastNote : '')
     let wait = 0
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       if (attempt > 0) {
@@ -192,21 +201,17 @@ export async function classify(content: Content, key: string, input: boolean): P
       }
       lastStatus = res.status
       if (!TRANSIENT.includes(res.status)) break
-      lastCode = await failureReason(res)
+      const failure = await failureReason(res)
+      lastCode = failure.code
+      lastNote = failure.note
       // A quota or billing rejection will never clear by waiting.
-      if (PERMANENT.includes(lastCode)) {
-        throw Error('Moderation HTTP ' + res.status + ' (' + lastCode + ')')
-      }
+      if (PERMANENT.includes(lastCode)) throw Error(failText(res.status))
       wait = retryWaitMs(res, attempt)
       await discard(res)
       res = null
     }
-    if (res === null) {
-      throw Error(lastStatus
-        ? 'Moderation HTTP ' + lastStatus + (lastCode ? ' (' + lastCode + ')' : '')
-        : 'Moderation unavailable')
-    }
-    if (!res.ok) throw Error('Moderation HTTP ' + res.status + (lastCode ? ' (' + lastCode + ')' : ''))
+    if (res === null) throw Error(lastStatus ? failText(lastStatus) : 'Moderation unavailable')
+    if (!res.ok) throw Error(failText(res.status))
     const {results} = await res.json()
     if (!Array.isArray(results) || results.length !== batch.expected) throw Error('Incomplete safety results')
     for (const result of results) {

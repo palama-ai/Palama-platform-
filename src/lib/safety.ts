@@ -82,12 +82,12 @@ export async function safetyCheck(owner:string, path:string, body:unknown, outpu
       reason = await classify(content, moderatorKey, output === undefined)
     } catch (e) {
       const detail = e instanceof Error ? e.message : ''
-      const reason = /^(Moderation HTTP [0-9]{3}(?: \([a-z0-9_]+\))?|Moderation unavailable|Incomplete safety results|Cannot verify content|Unsupported content|Invalid image|Inline images required|Unsupported image|Unexpected output)$/.test(detail)
+      const reason = /^(Moderation HTTP [0-9]{3}(?: \([a-z0-9_]+\))?(?:: .{1,160})?|Moderation unavailable|Incomplete safety results|Cannot verify content|Unsupported content|Invalid image|Inline images required|Unsupported image|Unexpected output)$/.test(detail)
         ? detail : e instanceof Error ? e.name : 'Unknown'
       // An exhausted retry budget means the moderation provider, not the
       // content, failed the check. A permanent rejection (no quota, no
       // billing) is named separately: only an operator can clear it.
-      const quota = /^Moderation HTTP [0-9]{3} \((?:insufficient_quota|billing_hard_limit_reached|account_deactivated)\)$/.test(detail)
+      const quota = /^Moderation HTTP [0-9]{3} \((?:insufficient_quota|billing_hard_limit_reached|account_deactivated)\)(?:: .{1,160})?$/.test(detail)
       const throttled = /^Moderation (?:HTTP (?:429|500|502|503|504)|unavailable)/.test(detail)
       return unavailable(
         quota ? 'safety_moderation_quota_exhausted'

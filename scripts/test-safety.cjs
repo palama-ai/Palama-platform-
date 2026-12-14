@@ -168,6 +168,17 @@ test('a throttled moderation provider is retried, then fails closed under its ow
     const body = await throttledBody.clone().json()
     assert.match(body.error.detail, /^input Moderation HTTP 429 \(rate_limit_exceeded\)$/)
 
+    // The provider's sentence rides along too: an oversized payload and a rate
+    // limit share a status code and never share a message.
+    global.fetch=async()=>new Response(
+      JSON.stringify({error:{type:'invalid_request_error',message:'Request too large for model'}}),
+      {status:429,headers:{'retry-after':'0'}})
+    const withNote=await chat('hello')
+    assert.equal(withNote.status,503)
+    const noteBody=await withNote.clone().json()
+    assert.match(noteBody.error.detail,
+      /^input Moderation HTTP 429 \(invalid_request_error\): Request too large for model$/)
+
     // A transport timeout is retried too: it says nothing about the content.
     let netTries=0
     global.fetch=async ()=>{
