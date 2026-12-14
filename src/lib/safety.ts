@@ -1,5 +1,7 @@
 import { getAdminClient } from './token-usage'
-import { classify, inputContent, outputContent } from './content-safety'
+import { classify, inputContent, localPolicy, outputContent } from './content-safety'
+
+let degradedNotice = false
 
 function denied(code:string, message:string, status=403) {
   return Response.json({ error: { code, message } }, {status,headers:{'Cache-Control':'no-store'}})
@@ -16,9 +18,14 @@ function unavailable(code:string, detail?:string) {
 export async function safetyCheck(owner:string, path:string, body:unknown, output?:string) {
   const mode = process.env.PALAMA_SAFETY_MODE?.trim()
   if (!mode || mode === 'off') return null
+  // 'degraded' is the operator's valve for a moderation outage: every local
+  // check still runs (account hold, media allowlist, policy patterns) and only
+  // the provider call is skipped. Model output is not pattern-checked here,
+  // because those patterns match ordinary prose far too often.
+  const degraded = mode === 'degraded'
   try {
     const serviceKeyLen = process.env.PALAMA_SAFETY_SERVICE_KEY?.trim().length || 0
-    if (mode !== 'enforce' || serviceKeyLen < 32) {
+    if ((mode !== 'enforce' && !degraded) || serviceKeyLen < 32) {
       return unavailable('safety_not_configured', `mode=${mode || 'unset'} serviceKeyChars=${serviceKeyLen}`)
     }
     const db = await getAdminClient()
@@ -31,6 +38,27 @@ export async function safetyCheck(owner:string, path:string, body:unknown, outpu
       return denied('unsupported_media','This media type is unavailable while safety checks are enabled.')
     }
     const image = path === '/images/generations'
+    if (degraded) {
+      if (!degradedNotice) {
+        degradedNotice = true
+        console.warn('[safety] degraded: moderation provider skipped, local policy only')
+      }
+      // Local patterns cannot inspect generated images or uploaded images.
+      // Keep those paths fail-closed while allowing only text-only chat input.
+      if (image) return unavailable('safety_moderation_unavailable','degraded mode cannot moderate image generation')
+      if (output !== undefined) return null
+      let content: ReturnType<typeof inputContent>
+      try { content = inputContent(body,image) }
+      catch (e) { return unavailable('safety_check_failed', e instanceof Error ? e.message : 'Invalid content') }
+      if (content.images.length) return unavailable('safety_moderation_unavailable','degraded mode cannot moderate image input')
+      const localReason = localPolicy(content, true)
+      if (!localReason) return null
+      const {error:degradedLogError} = await db.from('safety_events').insert({
+        user_id:owner,kind:'input',reason:localReason.slice(0,120),
+      })
+      if (degradedLogError) return unavailable('safety_log_failed', degradedLogError.message)
+      return denied('content_blocked','Content blocked by safety checks. If this is a mistake, request a review at www.palamalab.com/report.')
+    }
     const moderatorKey = process.env.OPENAI_MODERATION_API_KEY?.trim() || ''
     if (!moderatorKey) return unavailable('safety_moderation_not_configured','OPENAI_MODERATION_API_KEY missing')
     let reason: string | null

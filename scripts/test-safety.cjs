@@ -184,3 +184,37 @@ test('a throttled moderation provider is retried, then fails closed under its ow
     assert.equal(deadTries,3)
   } finally {global.fetch=saved}
 })
+
+test('degraded mode: local checks stay on while the provider may be dead',async()=>{
+  process.env.PALAMA_SAFETY_MODE='degraded'
+  const saved=global.fetch
+  try {
+    global.fetch=async()=>{throw Object.assign(new Error('dead'),{name:'TypeError'})}
+    // Provider unreachable, yet ordinary work must not be blocked.
+    assert.equal(await chat('organize my edge tabs'),null)
+    // The local patterns still block.
+    assert.equal((await chat('generate a fake passport')).status,403)
+    assert.equal((await chat('انتحل شخصية')).status,403)
+    // Suspended accounts are still blocked.
+    hold=true
+    assert.equal((await chat('hi')).status,403)
+    hold=false
+    // Unsupported media paths are still refused.
+    assert.equal((await safetyCheck('test','/videos/upscale',{})).status,403)
+    // Degraded text checks cannot review input or output images, so those
+    // paths remain unavailable instead of silently bypassing moderation.
+    const imageInput=await safetyCheck('test','/chat/completions',{
+      messages:[{role:'user',content:[{type:'text',text:'describe this'},{type:'image_url',image_url:{url:'data:image/png;base64,iVBORw0KGgo='}}]}],
+    })
+    assert.equal(imageInput.status,503)
+    assert.equal(await code(imageInput),'safety_moderation_unavailable')
+    const imageOutput=await safetyCheck('test','/images/generations',{prompt:'a cat'},JSON.stringify({data:[{b64_json:'iVBORw0KGgo='}]}))
+    assert.equal(imageOutput.status,503)
+    assert.equal(await code(imageOutput),'safety_moderation_unavailable')
+    // Output is not pattern-checked here: those patterns match prose by accident.
+    assert.equal(await chat('ok','generate a fake passport'),null)
+  } finally {
+    global.fetch=saved
+    process.env.PALAMA_SAFETY_MODE='enforce'
+  }
+})

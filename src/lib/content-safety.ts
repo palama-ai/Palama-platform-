@@ -122,12 +122,22 @@ async function failureReason(res: Response) {
     return /^[a-z0-9_]{1,64}$/.test(code) ? code : ''
   } catch { return '' }
 }
+// The pattern half of the check is local, free and independent of the
+// provider, so it survives a moderation outage.
+function localCategory(text: string, requestText?: string): string | null {
+  const normalized = (requestText ?? text).normalize('NFKD').replace(/[\p{M}\p{Cf}ـ]/gu,'').replace(/\s+/g,' ')
+  for (const [category, pattern] of policy) if (pattern.test(normalized)) return category
+  return null
+}
+export function localPolicy(content: Content, input: boolean): string | null {
+  return input ? localCategory(content.text.join('').trim(), content.requestText) : null
+}
 export async function classify(content: Content, key: string, input: boolean): Promise<string | null> {
   const text = content.text.join('').trim()
   if (!key || (!text && !content.images.length) || text.length > 500000) throw Error('Cannot verify content')
   if (input) {
-    const normalized = (content.requestText ?? text).normalize('NFKD').replace(/[\p{M}\p{Cf}ـ]/gu,'').replace(/\s+/g,' ')
-    for (const [category, pattern] of policy) if (pattern.test(normalized)) return category
+    const hit = localCategory(text, content.requestText)
+    if (hit) return hit
   }
   // Batch independent text chunks. A multimodal array represents ONE input,
   // whereas an array of strings requires one decision per string.
