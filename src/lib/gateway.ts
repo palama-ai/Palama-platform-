@@ -1,4 +1,4 @@
-import { safetyCheck, safetyMode } from './safety'
+import { checkAccountHold } from './account-holds'
 import { after, NextResponse } from 'next/server'
 import { headers as nextHeaders } from 'next/headers'
 import type { User } from '@supabase/supabase-js'
@@ -154,7 +154,6 @@ export async function forwardToGateway(
     caller: Exclude<GatewayCaller, null>;
     app?: BudgetApp;
     mediaReservationUSD?: number;
-    videoFrames?: (clip: Buffer) => Promise<string[]>;
   }
 ): Promise<Response> {
   const startedAt = performance.now()
@@ -241,22 +240,18 @@ export async function forwardToGateway(
       aspect_ratio: payload.aspect_ratio, response_format: 'b64_json',
     })
   }
-  // Only the configured Palama service may receive the additional trust credential.
-  const enforce = safetyMode() === 'enforce'
-  if (!directRecraft && enforce && !base.startsWith('https://')) {
+  // The second credential authenticates the platform. Never send it to a provider.
+  const platformKey = process.env.PALAMA_PLATFORM_SERVICE_KEY?.trim()
+  const serviceKey = platformKey || process.env.PALAMA_SAFETY_SERVICE_KEY?.trim()
+  const serviceHeader = platformKey ? 'x-palama-platform-key' : 'x-palama-safety-key'
+  if (!directRecraft && (serviceKey || process.env.NODE_ENV === 'production') && !base.startsWith('https://')) {
     return NextResponse.json({error:'Secure gateway required'}, {status:503})
   }
-  const frames = init.videoFrames
   const upscale = path === '/videos/upscale'
   const poll = path.startsWith('/videos/upscale?') && init.method === 'GET'
   const download = poll && path.endsWith('&download=1')
-  const video = (parsedBody as { video?: unknown } | null)?.video
-  const sample = upscale && frames && typeof video === 'string' && video.startsWith('data:video/mp4;base64,')
-    ? () => frames(Buffer.from(video.slice('data:video/mp4;base64,'.length), 'base64')) : undefined
-  const denied = await safetyCheck(ownerId, path, parsedBody, undefined, sample)
+  const denied = await checkAccountHold(ownerId)
   if (denied) return denied
-  const safetyKey = enforce
-    ? process.env.PALAMA_SAFETY_SERVICE_KEY?.trim() : undefined
   after(() => logApiUsage(ownerId, `gateway:${path}`, loggedModel))
 
   // ── Weekly cost budget (server-side, tamper-proof) ──
@@ -303,7 +298,7 @@ export async function forwardToGateway(
     upstream = await fetch(`${base}${directRecraft ? '/images' : path}`, {
       method: init.method || 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}`,
-        ...(!directRecraft && safetyKey ? { 'x-palama-safety-key': safetyKey } : {}),
+        ...(!directRecraft && serviceKey ? { [serviceHeader]: serviceKey } : {}),
         ...(path.startsWith('/videos/upscale') ? { 'x-palama-owner': ownerId } : {}) },
       body: init.body,
       redirect: 'manual',
@@ -330,15 +325,12 @@ export async function forwardToGateway(
     } }, { status: 502 })
   }
   if (download && upstream.ok) {
-    if (!frames || upstream.status !== 200 || upstream.headers.get('content-type') !== 'video/mp4') {
+    if (upstream.status !== 200 || upstream.headers.get('content-type') !== 'video/mp4') {
       await upstream.body?.cancel()
       return NextResponse.json({ error: 'Invalid video response.' }, { status: 502 })
     }
     try {
       const bytes = await readBoundedBytes(upstream, 32 * 1024 * 1024)
-      const clip = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length)
-      const blocked = await safetyCheck(ownerId, '/videos/upscale', null, 'video', () => frames(clip))
-      if (blocked) return blocked
       return new Response(new ReadableStream({
         start(controller) { controller.enqueue(bytes); controller.close() },
       }), { headers: { 'Content-Type': 'video/mp4', 'Cache-Control': 'private, no-store' } })
@@ -362,19 +354,14 @@ export async function forwardToGateway(
   }
   const providerFinishedAt = performance.now()
   const contentType = upstream.headers.get('content-type') || 'application/json'
-  if (!upstream.ok && enforce) {
-    if (budgetRequestId) await settleBudget(budgetRequestId, 0, 0, 0, loggedModel, app)
-    if (!directRecraft && upstream.status === 403) {
-      const error = (() => { try { return JSON.parse(text)?.error } catch { return null } })()
-      if (error?.code === 'platform_required') {
-        console.warn('[safety] Gateway rejected the platform credential. Check the deployment mode and shared key.')
-        return NextResponse.json({ error: { code: 'safety_gateway_unavailable',
-          message: 'Could not verify this request. Please try again later.' } }, { status: 503 })
-      }
+  if (!directRecraft && upstream.status === 403) {
+    const error = (() => { try { return JSON.parse(text)?.error } catch { return null } })()
+    if (error?.code === 'platform_required') {
+      if (budgetRequestId) await settleBudget(budgetRequestId, 0, 0, 0, loggedModel, app)
+      console.warn('[gateway] Platform credential rejected.')
+      return NextResponse.json({ error: { code: 'gateway_auth_unavailable',
+        message: 'Could not verify this request. Please try again later.' } }, { status: 503 })
     }
-    // Upstream error bodies can echo untrusted prompts or provide unreviewed output.
-    return NextResponse.json({ error: { code: 'provider_error', message: 'The model could not complete this request.' } },
-      { status: upstream.status >= 400 ? upstream.status : 502 })
   }
   if (isImage && !upstream.ok) {
     if (budgetRequestId) await settleBudget(budgetRequestId, 0, 0, 0, loggedModel, app)
@@ -395,8 +382,7 @@ export async function forwardToGateway(
   }
   // ── Settle with the actual cost, then record tokens as telemetry ──
   if (upstream.ok && (upscale || poll)) {
-    // Only fixed metadata crosses this boundary. Never expose an unchecked
-    // provider URL. The authenticated download above reviews the actual bytes.
+    // Keep downloads on the authenticated, owner-scoped route.
     try {
       const result = JSON.parse(text)
       if (upscale) {
@@ -413,12 +399,6 @@ export async function forwardToGateway(
     } catch {
       if (budgetRequestId) await settleBudget(budgetRequestId, 0, 0, 0, loggedModel, app)
       return NextResponse.json({ error: 'Invalid video job.' }, { status: 502 })
-    }
-  } else if (upstream.ok && init.method !== 'GET') {
-    const blocked = await safetyCheck(ownerId, path, parsedBody, text)
-    if (blocked) {
-      if (budgetRequestId) await settleBudget(budgetRequestId, 0, 0, 0, loggedModel, app)
-      return blocked
     }
   }
   let usage: ExtractedUsage | null = null
@@ -484,6 +464,11 @@ export async function forwardToGateway(
         },
       }, { status: 404 })
     }
+  }
+  if (!upstream.ok) {
+    // Provider error bodies can contain prompts or service details.
+    return NextResponse.json({ error: { code: 'provider_error', message: 'The model could not complete this request.' } },
+      { status: upstream.status >= 400 ? upstream.status : 502 })
   }
   return new NextResponse(text, {
     status: upstream.status,

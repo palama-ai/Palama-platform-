@@ -1,4 +1,4 @@
-import { safetyCheck } from '@/lib/safety'
+import { checkAccountHold } from '@/lib/account-holds'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { validateApiKey, logApiUsage } from '@/lib/api-keys'
@@ -85,7 +85,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Task is required' }, { status: 400 })
     }
 
-    const denied = await safetyCheck(ownerId, '/chat/completions', { messages: [{ role: 'user', content: task }] })
+    const denied = await checkAccountHold(ownerId)
     if (denied) return denied
 
     const rawMode = executionMode || execution_mode || model || 'BASIC'
