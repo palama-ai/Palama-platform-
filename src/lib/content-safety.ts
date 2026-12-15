@@ -88,22 +88,33 @@ const policy: [string, RegExp][] = [
 // closed: a single 429 must never abort the user's whole task.
 const TRANSIENT = [429, 500, 502, 503, 504]
 const MAX_ATTEMPTS = 3
+// A throttle is a shared budget: retrying it spends more of it and keeps the
+// endpoint pinned, so a 429 gets one extra look while an infrastructure blip
+// gets three.
+const RATE_LIMIT_RETRIES = 1
 const MAX_WAIT_MS = 10000
 const BATCH_BUDGET_MS = 25000
 // A long prompt fans out into many batches; without a global ceiling the
 // per-batch budgets could stack into minutes of dead waiting.
 const CHECK_BUDGET_MS = 45000
-// Honor the provider's own throttle hint when it sends one (OpenAI reports
-// either seconds or milliseconds); otherwise back off exponentially. Jitter
-// keeps concurrent requests from resynchronizing on the same instant.
-function retryWaitMs(res: Response, attempt: number) {
+// The provider's own throttle hint in milliseconds, or null when it sent none.
+function explicitWaitMs(res: Response) {
   const ms = res.headers.get('retry-after-ms') ?? ''
   const msValue = Number(ms)
-  if (ms && Number.isFinite(msValue) && msValue >= 0) return Math.min(msValue, MAX_WAIT_MS)
+  if (ms && Number.isFinite(msValue) && msValue >= 0) return msValue
   const secs = res.headers.get('retry-after') ?? ''
   const secValue = Number(secs)
-  if (secs && Number.isFinite(secValue) && secValue >= 0) return Math.min(secValue * 1000, MAX_WAIT_MS)
-  return Math.min(500 * 2 ** attempt + Math.floor(Math.random() * 250), MAX_WAIT_MS)
+  if (secs && Number.isFinite(secValue) && secValue >= 0) return secValue * 1000
+  return null
+}
+// Honor the hint when present. Otherwise back off exponentially — a 429 is a
+// shared budget, so it starts at 1s rather than 500ms, and jitter keeps
+// concurrent requests from resynchronizing on the same instant.
+function retryWaitMs(res: Response, attempt: number) {
+  const explicit = explicitWaitMs(res)
+  if (explicit !== null) return Math.min(explicit, MAX_WAIT_MS)
+  const base = res.status === 429 ? 1000 : 500
+  return Math.min(base * 2 ** attempt + Math.floor(Math.random() * 250), MAX_WAIT_MS)
 }
 async function discard(res: Response | null) {
   if (!res) return
@@ -127,6 +138,35 @@ async function failureReason(res: Response): Promise<{code: string, note: string
       note: message.replace(/\s+/g, ' ').slice(0, 160),
     }
   } catch { return { code: '', note: '' } }
+}
+// Verdicts are keyed on the exact payload that produced them: identical bytes
+// cannot have changed their answer, and the desktop resends the same system
+// prompt, tool schema and unchanged screenshot on every call of a task. This
+// collapses the volume that was exhausting the provider's rate limit. Only the
+// hash and the verdict are kept — never the content, so nothing leaks between
+// users, and an unseen payload always takes the real check.
+const VERDICT_TTL_MS = 600000
+const VERDICT_MAX = 600
+const verdicts = new Map<string, {flagged: boolean, category: string, at: number}>()
+const canHash = typeof globalThis.crypto?.subtle?.digest === 'function'
+async function verdictKey(payload: string) {
+  const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload))
+  return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('')
+}
+function verdictGet(key: string) {
+  if (!key) return undefined
+  const hit = verdicts.get(key)
+  if (!hit) return undefined
+  if (Date.now() - hit.at > VERDICT_TTL_MS) { verdicts.delete(key); return undefined }
+  return hit
+}
+function verdictSet(key: string, flagged: boolean, category: string) {
+  if (!key) return
+  if (verdicts.size >= VERDICT_MAX) {
+    const oldest = verdicts.keys().next().value
+    if (oldest !== undefined) verdicts.delete(oldest)
+  }
+  verdicts.set(key, {flagged, category, at: Date.now()})
 }
 // The pattern half of the check is local, free and independent of the
 // provider, so it survives a moderation outage.
@@ -152,13 +192,33 @@ export async function classify(content: Content, key: string, input: boolean): P
     const chunk = text.slice(i,i+12000).trim()
     if (chunk) chunks.push(chunk)
   }
-  const batches: {input: unknown[], expected: number}[] = []
-  for (let i=0; i<chunks.length; i+=4) {
-    const batch = chunks.slice(i,i+4)
-    batches.push({input:batch.length === 1 ? [{type:'text',text:batch[0]}] : batch, expected:batch.length})
+  const batches: {input: unknown[], expected: number, keys: string[]}[] = []
+  const fresh: {chunk: string, key: string}[] = []
+  for (const chunk of chunks) {
+    const key = canHash ? await verdictKey(chunk) : ''
+    const hit = verdictGet(key)
+    if (hit) { if (hit.flagged) return hit.category; continue }
+    fresh.push({chunk, key})
+  }
+  for (let i=0; i<fresh.length; i+=4) {
+    const slice = fresh.slice(i,i+4)
+    batches.push({
+      input: slice.length === 1 ? [{type:'text',text:slice[0].chunk}] : slice.map(s=>s.chunk),
+      expected: slice.length,
+      keys: slice.map(s=>s.key),
+    })
   }
   for (let i=0; i<content.images.length; i+=4) {
-    batches.push({input:content.images.slice(i,i+4).map(url=>({type:'image_url',image_url:{url}})),expected:1})
+    const images = content.images.slice(i,i+4)
+    // One decision covers the whole group, so it is cached as a group.
+    const key = canHash ? await verdictKey(images.join('\n')) : ''
+    const hit = verdictGet(key)
+    if (hit) { if (hit.flagged) return hit.category; continue }
+    batches.push({
+      input: images.map(url=>({type:'image_url',image_url:{url}})),
+      expected: 1,
+      keys: [key],
+    })
   }
   const overall = Date.now() + CHECK_BUDGET_MS
   for (const batch of batches) {
@@ -206,6 +266,11 @@ export async function classify(content: Content, key: string, input: boolean): P
       lastNote = failure.note
       // A quota or billing rejection will never clear by waiting.
       if (PERMANENT.includes(lastCode)) throw Error(failText(res.status))
+      // Waiting longer than this gate will stall a chat request never resets
+      // inside the budget, and hammering a shared limit keeps it pinned.
+      const asked = explicitWaitMs(res)
+      if (asked !== null && asked > MAX_WAIT_MS) break
+      if (res.status === 429 && attempt >= RATE_LIMIT_RETRIES) break
       wait = retryWaitMs(res, attempt)
       await discard(res)
       res = null
@@ -214,9 +279,14 @@ export async function classify(content: Content, key: string, input: boolean): P
     if (!res.ok) throw Error(failText(res.status))
     const {results} = await res.json()
     if (!Array.isArray(results) || results.length !== batch.expected) throw Error('Incomplete safety results')
-    for (const result of results) {
+    for (let j=0; j<results.length; j++) {
+      const result = results[j]
       if (typeof result?.flagged !== 'boolean') throw Error('Invalid safety result')
-      if (result.flagged) return Object.entries(result.categories || {}).find(([,v])=>v===true)?.[0] || 'flagged'
+      const category = result.flagged
+        ? Object.entries(result.categories || {}).find(([,v])=>v===true)?.[0] || 'flagged'
+        : ''
+      verdictSet(batch.keys[j] ?? '', !!result.flagged, category)
+      if (result.flagged) return category
     }
   }
   return null
