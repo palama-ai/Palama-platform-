@@ -1,8 +1,14 @@
 import { getAdminClient } from './token-usage'
-import { classify, inputContent, localPolicy, outputContent } from './content-safety'
+import { classify, inputContent, outputContent, moderationRetrySeconds } from './content-safety'
 
-let degradedNotice = false
 let modeNotice = false
+
+// A legacy degraded deployment must still obtain a real verdict before
+// it can attest that a request was checked to the protected gateway.
+export function safetyMode() {
+  const mode = process.env.PALAMA_SAFETY_MODE?.trim()
+  return mode === 'degraded' ? 'enforce' : mode
+}
 
 function denied(code:string, message:string, status=403) {
   return Response.json({ error: { code, message } }, {status,headers:{'Cache-Control':'no-store'}})
@@ -22,25 +28,19 @@ function unavailable(code:string, detail?:string) {
     { status: 503, headers: { 'Cache-Control': 'no-store' } })
 }
 
-export async function safetyCheck(owner:string, path:string, body:unknown, output?:string) {
-  const mode = process.env.PALAMA_SAFETY_MODE?.trim()
+export async function safetyCheck(owner:string, path:string, body:unknown, output?:string,
+  videoFrames?: () => Promise<string[]>) {
+  const mode = safetyMode()
   if (!mode || mode === 'off') return null
-  // 'degraded' is the operator's valve for a moderation outage: every local
-  // check still runs (account hold, media allowlist, policy patterns) and only
-  // the provider call is skipped. Model output is not pattern-checked here,
-  // because those patterns match ordinary prose far too often.
-  const degraded = mode === 'degraded'
   // One line per process, so a log paste proves which env value the deployment
   // actually loaded instead of forcing a guess.
   if (!modeNotice) {
     modeNotice = true
-    const keyChars = (process.env.PALAMA_SAFETY_SERVICE_KEY ?? '').length
-    const moderatorChars = (process.env.OPENAI_MODERATION_API_KEY ?? '').length
-    console.warn(`[safety] mode=${mode} degraded=${degraded} serviceKeyChars=${keyChars} moderatorKeyChars=${moderatorChars}`)
+    console.info(`[safety] configured=${process.env.PALAMA_SAFETY_MODE?.trim()} effective=${mode}`)
   }
   try {
     const serviceKeyLen = process.env.PALAMA_SAFETY_SERVICE_KEY?.trim().length || 0
-    if ((mode !== 'enforce' && !degraded) || serviceKeyLen < 32) {
+    if (mode !== 'enforce' || serviceKeyLen < 32) {
       return unavailable('safety_not_configured', `mode=${mode || 'unset'} serviceKeyChars=${serviceKeyLen}`)
     }
     const db = await getAdminClient()
@@ -49,36 +49,21 @@ export async function safetyCheck(owner:string, path:string, body:unknown, outpu
     if (error) return unavailable('safety_data_unavailable', error.message)
     if (data) return denied('account_suspended','AI access is suspended. Contact office@palamalab.com to request a review.')
     if (path === '/models') return null
-    if (path !== '/chat/completions' && path !== '/images/generations') {
+    // Polling carries only an opaque owner-scoped job ID. The gateway
+    // sanitizes job metadata and checks the actual MP4 before delivery.
+    if (/^\/videos\/upscale\?video_id=[a-zA-Z0-9_-]{1,160}(&download=1)?$/.test(path)
+        && body == null && output === undefined) return null
+    const video = path === '/videos/upscale' && !!videoFrames
+    if (path !== '/chat/completions' && path !== '/images/generations' && !video) {
       return denied('unsupported_media','This media type is unavailable while safety checks are enabled.')
     }
     const image = path === '/images/generations'
-    if (degraded) {
-      if (!degradedNotice) {
-        degradedNotice = true
-        console.warn('[safety] degraded: moderation provider skipped, local policy only')
-      }
-      // Local patterns cannot inspect generated images or uploaded images.
-      // Keep those paths fail-closed while allowing only text-only chat input.
-      if (image) return unavailable('safety_moderation_unavailable','degraded mode cannot moderate image generation')
-      if (output !== undefined) return null
-      let content: ReturnType<typeof inputContent>
-      try { content = inputContent(body,image) }
-      catch (e) { return unavailable('safety_check_failed', e instanceof Error ? e.message : 'Invalid content') }
-      if (content.images.length) return unavailable('safety_moderation_unavailable','degraded mode cannot moderate image input')
-      const localReason = localPolicy(content, true)
-      if (!localReason) return null
-      const {error:degradedLogError} = await db.from('safety_events').insert({
-        user_id:owner,kind:'input',reason:localReason.slice(0,120),
-      })
-      if (degradedLogError) return unavailable('safety_log_failed', degradedLogError.message)
-      return denied('content_blocked','Content blocked by safety checks. If this is a mistake, request a review at www.palamalab.com/report.')
-    }
     const moderatorKey = process.env.OPENAI_MODERATION_API_KEY?.trim() || ''
     if (!moderatorKey) return unavailable('safety_moderation_not_configured','OPENAI_MODERATION_API_KEY missing')
     let reason: string | null
     try {
-      const content = output === undefined ? inputContent(body,image) : outputContent(output,image)
+      const content = video && videoFrames ? { text: [], images: await videoFrames() }
+        : output === undefined ? inputContent(body,image) : outputContent(output,image)
       reason = await classify(content, moderatorKey, output === undefined)
     } catch (e) {
       const detail = e instanceof Error ? e.message : ''
@@ -89,11 +74,17 @@ export async function safetyCheck(owner:string, path:string, body:unknown, outpu
       // billing) is named separately: only an operator can clear it.
       const quota = /^Moderation HTTP [0-9]{3} \((?:insufficient_quota|billing_hard_limit_reached|account_deactivated)\)(?:: .{1,160})?$/.test(detail)
       const throttled = /^Moderation (?:HTTP (?:429|500|502|503|504)|unavailable)/.test(detail)
-      return unavailable(
+      const failure = unavailable(
         quota ? 'safety_moderation_quota_exhausted'
           : throttled ? 'safety_moderation_unavailable'
           : 'safety_check_failed',
         (output === undefined ? 'input ' : 'output ') + reason)
+      // Only an input throttle is safe to repeat. The output side may
+      // already have incurred an upstream charge.
+      if (!quota && output === undefined && /^Moderation HTTP 429\b/.test(detail)) {
+        failure.headers.set('Retry-After', String(moderationRetrySeconds()))
+      }
+      return failure
     }
     if (!reason) return null
     const {error:logError} = await db.from('safety_events').insert({

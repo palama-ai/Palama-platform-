@@ -2,6 +2,9 @@ import { resolveGatewayCaller, resolveOwnerId, forwardToGateway } from '@/lib/ga
 import { assertApprovedAccess } from '@/lib/waitlist'
 import { jsonBodyError, MODEL_REQUEST_LIMIT, readBoundedBody, withBufferedRequestSlot } from '@/lib/bounded-body'
 import { prepareUpscale } from '@/lib/video-upscale'
+import { videoFrames } from '@/lib/video-frames'
+
+export const maxDuration = 240
 
 async function handle(request: Request) {
   const caller = await resolveGatewayCaller(request)
@@ -10,9 +13,12 @@ async function handle(request: Request) {
   const access = await assertApprovedAccess(owner)
   if (!access.allowed) return Response.json({ error: access.message }, { status: access.httpStatus })
   if (request.method === 'GET') {
-    const id = new URL(request.url).searchParams.get('video_id')
+    const query = new URL(request.url).searchParams
+    const id = query.get('video_id')
     if (!id || !/^[a-zA-Z0-9_-]{1,160}$/.test(id)) return Response.json({ error: 'Invalid video ID' }, { status: 400 })
-    return forwardToGateway('/videos/upscale?video_id=' + id, { method: 'GET', caller })
+    const suffix = query.get('download') === '1' ? '&download=1' : ''
+    return withBufferedRequestSlot(() =>
+      forwardToGateway('/videos/upscale?video_id=' + id + suffix, { method: 'GET', caller, videoFrames }))
   }
   return withBufferedRequestSlot(async () => {
     let raw
@@ -28,7 +34,7 @@ async function handle(request: Request) {
       return Response.json({ error: 'Use one non-fragmented MP4 up to 3 MB and a factor from 1.5 to 3.' }, { status: 400 })
     }
     return forwardToGateway('/videos/upscale', { method: 'POST', caller, body: prepared.body,
-      mediaReservationUSD: prepared.cost })
+      mediaReservationUSD: prepared.cost, videoFrames })
   })
 }
 

@@ -8,8 +8,12 @@ export const DATASET_REQUEST_LIMIT = 10 * MiB
 export class BodyTooLargeError extends Error {}
 
 export async function readBoundedBody(message: Request | Response, limit: number): Promise<string> {
+  return new TextDecoder().decode(await readBoundedBytes(message, limit))
+}
+
+export async function readBoundedBytes(message: Request | Response, limit: number): Promise<Uint8Array> {
   const stream = message.body
-  if (!stream) return ''
+  if (!stream) return new Uint8Array(0)
   if (Number(message.headers.get('content-length')) > limit) {
     void stream.cancel().catch(() => {})
     throw new BodyTooLargeError()
@@ -32,7 +36,7 @@ export async function readBoundedBody(message: Request | Response, limit: number
       bytes.set(value, size)
       size = nextSize
     }
-    return new TextDecoder().decode(bytes.subarray(0, size))
+    return bytes.subarray(0, size)
   } catch (error) {
     void reader.cancel().catch(() => {})
     throw error

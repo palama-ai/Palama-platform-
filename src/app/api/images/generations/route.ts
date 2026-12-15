@@ -10,6 +10,7 @@ import { jsonBodyError, MODEL_REQUEST_LIMIT, readBoundedBody, withBufferedReques
  * Auth: Supabase session, sk-palama-... key, or engine (INTERNAL + owner).
  */
 export const dynamic = 'force-dynamic'
+export const maxDuration = 240
 
 export async function POST(request: Request) {
   const caller = await resolveGatewayCaller(request)
