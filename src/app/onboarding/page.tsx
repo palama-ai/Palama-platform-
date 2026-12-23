@@ -53,7 +53,7 @@ export default function OnboardingPage() {
 
 function OnboardingContent() {
   const router = useRouter();
-  const searchParams = useSearchParams();
+  const searchParams = useSearchParams() ?? new URLSearchParams();
   const nextPath = safeNext(searchParams.get("next"));
   const supabase = createClient();
 

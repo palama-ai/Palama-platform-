@@ -66,7 +66,7 @@ function BrowserAuthContent() {
   const [error, setError] = useState<string | null>(null);
 
   const router = useRouter();
-  const searchParams = useSearchParams();
+  const searchParams = useSearchParams() ?? new URLSearchParams();
   const supabase = useMemo(() => createClient(), []);
 
   const rawState = searchParams.get("state") || "";

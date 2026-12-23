@@ -46,7 +46,7 @@ function VerifyPageContent() {
   const [error, setError] = useState<string | null>(null);
 
   const router = useRouter();
-  const searchParams = useSearchParams();
+  const searchParams = useSearchParams() ?? new URLSearchParams();
   const email = (searchParams.get("email") || "").trim();
   const nextPath = safeNext(searchParams.get("next"));
   const onboardingDest =

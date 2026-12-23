@@ -17,7 +17,7 @@ export default function LoginPage() {
 
 function LoginPageContent() {
   const router = useRouter();
-  const searchParams = useSearchParams();
+  const searchParams = useSearchParams() ?? new URLSearchParams();
   const supabase = createClient();
 
   const initialUrlError = searchParams.get("error");

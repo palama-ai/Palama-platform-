@@ -1,4 +1,5 @@
 "use client";
+import LanguageMenu from "@/lib/LanguageMenu";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
@@ -225,7 +226,7 @@ export function Navigation() {
   const [mobileExpanded, setMobileExpanded] = useState<string | null>("Products");
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "/";
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 20);
@@ -352,7 +353,7 @@ export function Navigation() {
         <div className="page-container" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: "var(--nav-height)", gap: 12 }}>
 
           {/* Left Side: Logo + Desktop Main Nav */}
-          <div className="nav-left-wrap" style={{ display: "flex", alignItems: "center", gap: 48, height: "100%", minWidth: 0 }}>
+          <div className="nav-left-wrap" style={{ display: "flex", alignItems: "center", gap: 16, height: "100%", minWidth: 0 }}>
             <Link
               href="/"
               style={{
@@ -372,6 +373,7 @@ export function Navigation() {
               </span>
             </Link>
 
+            <div style={{color: isLightHeroNav ? "#111" : "#fff"}}><LanguageMenu lang="en" path={pathname || "/"} /></div>
             <nav className="nav-desktop-only" style={{ display: "flex", gap: 12, alignItems: "center", height: "100%" }}>
               {showMarketingNav && navStructure.map((item) => (
                 <div
@@ -979,7 +981,7 @@ export function Navigation() {
       </AnimatePresence>
 
       <style jsx global>{`
-        @media (max-width: 880px) {
+        @media (max-width: 1080px) {
           .nav-desktop-only {
             display: none !important;
           }

@@ -30,7 +30,7 @@ function SignupPageContent() {
   const [acceptedLegal, setAcceptedLegal] = useState(false);
 
   const router = useRouter();
-  const searchParams = useSearchParams();
+  const searchParams = useSearchParams() ?? new URLSearchParams();
   const supabase = createClient();
 
   const nextPath = safeNext(searchParams.get("next"));

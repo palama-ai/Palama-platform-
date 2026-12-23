@@ -1,3 +1,4 @@
+import { alternatives } from "./locales";
 import type { Metadata } from "next";
 
 const SITE_NAME = "PalamaLab";
@@ -22,7 +23,7 @@ export function sitePageMetadata({
   return {
     title,
     description,
-    alternates: { canonical: path },
+    alternates: { canonical: path, languages: alternatives(path) },
     openGraph: {
       type,
       siteName: SITE_NAME,

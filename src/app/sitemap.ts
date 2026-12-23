@@ -1,3 +1,4 @@
+import { alternatives, locales, localized, sections } from "@/lib/locales";
 import type { MetadataRoute } from "next";
 import { NEWS_ARTICLES } from "@/lib/news-articles";
 
@@ -18,8 +19,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
   ] as const;
 
   return [
+    ...locales.filter(lang => lang !== "en").flatMap(lang => sections.map(path => ({
+      url: base + localized(lang, path),
+      alternates: { languages: alternatives(path)! },
+    }))),
     ...pages.map(([path, priority]) => ({
-      url: path === "/" ? base : `${base}${path}`,
+      url: base + path,
+      alternates: alternatives(path) ? { languages: alternatives(path)! } : undefined,
       changeFrequency: path === "/news" ? "weekly" as const : "monthly" as const,
       priority,
     })),

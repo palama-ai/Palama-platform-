@@ -92,7 +92,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
             name: "PalamaLab",
             url: "https://www.palamalab.com",
             publisher: { "@id": "https://www.palamalab.com/#organization" },
-            inLanguage: "en",
+            inLanguage: ["en", "ar", "es", "zh-Hans", "ja"],
           },
         ]).replace(/</g, "\\u003c") }} />
         <ScrollToTop />
