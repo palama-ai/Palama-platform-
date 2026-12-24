@@ -6,7 +6,7 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { RandomLetterSwap } from "./random-letter-swap";
 import { createClient } from "@/utils/supabase/client";
-import { LayoutDashboard, Laptop, Cpu, LogOut, ChevronDown, Menu, X, Search } from "lucide-react";
+import { LayoutDashboard, Laptop, LogOut, ChevronDown, Menu, X, Search } from "lucide-react";
 
 type NavLink = { label: string; href: string; external?: boolean };
 type NavGroup = { title: string; links: NavLink[] };
@@ -236,12 +236,14 @@ export function Navigation() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Close menus on route navigation
-  useEffect(() => {
+  // Reset open menus before displaying a different page.
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
     setMobileMenuOpen(false);
     setActiveDropdown(null);
     setAccountMenuOpen(false);
-  }, [pathname]);
+  }
 
   // Prevent background scrolling when mobile drawer is open
   useEffect(() => {
@@ -345,9 +347,7 @@ export function Navigation() {
           background: scrolled || activeDropdown || mobileMenuOpen ? "#000" : "transparent",
           borderBottom: scrolled || activeDropdown || mobileMenuOpen
             ? "1px solid rgba(255, 255, 255, 0.1)"
-            : isLightHeroNav
-              ? "1px solid rgba(10, 10, 12, 0.06)"
-              : "1px solid transparent",
+            : "1px solid transparent",
           transition: "background 0.25s, border-color 0.25s, color 0.25s",
         }}
         onMouseLeave={() => setActiveDropdown(null)}
@@ -982,7 +982,7 @@ export function Navigation() {
         )}
       </AnimatePresence>
 
-      <style jsx global>{`
+      <style>{`
         @media (max-width: 1080px) {
           .nav-desktop-only {
             display: none !important;

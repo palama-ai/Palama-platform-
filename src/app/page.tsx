@@ -1,11 +1,11 @@
-import PalamaHero from "./components/ui/PalamaHero";
-import HomeShowcaseSections from "./components/ui/HomeShowcaseSections";
+import LabHome, { homeCopy } from "@/lib/LabHome";
 import { sitePageMetadata } from "@/lib/site-metadata";
 
 export const metadata = {
   ...sitePageMetadata({
-    title: "Palama — AI desktop assistant and browser automation for Windows",
-    description: "PalamaLab builds AI software for desktop and browser workflows. Palama brings browser, app, terminal, and file tasks into one Windows workspace.",
+    title: homeCopy.en.title,
+    description: homeCopy.en.intro,
+    image: "/lab/gallery.webp",
     path: "/",
   }),
   verification: {
@@ -16,10 +16,5 @@ export const metadata = {
 };
 
 export default function Home() {
-  return (
-    <div style={{ position: "relative", width: "100%", overflowX: "hidden" }}>
-      <PalamaHero />
-      <HomeShowcaseSections />
-    </div>
-  );
+  return <LabHome lang="en" />;
 }

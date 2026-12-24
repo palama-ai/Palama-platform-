@@ -45,13 +45,18 @@ const footerColumns: {
 
 export default function Footer() {
   const pathname = usePathname();
+  const light = pathname === "/";
+  const ink = light ? "#101114" : "#fff";
+  const linkColor = light ? "#51545b" : "rgba(255,255,255,0.62)";
+  const divider = light ? "none" : "1px solid rgba(255,255,255,0.1)";
+  const legalColor = light ? "#61646c" : "rgba(255,255,255,0.55)";
 
   if (pathname && (pathname.startsWith("/dashboard") || pathname.startsWith("/onboarding") || pathname.startsWith("/auth") || pathname.startsWith("/admin"))) {
     return null;
   }
 
   return (
-    <footer className="palama-footer" style={{ position: "relative", zIndex: 10, background: "#000", borderTop: "1px solid rgba(255, 255, 255, 0.1)", paddingTop: 64, paddingBottom: 36, marginTop: "auto" }}>
+    <footer className="palama-footer" style={{ position: "relative", zIndex: 10, background: light ? "#fff" : "#000", color: ink, borderTop: divider, paddingTop: 64, paddingBottom: 36, marginTop: "auto" }}>
       <div className="page-container">
 
         <div className="palama-footer-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 40, marginBottom: 56 }}>
@@ -67,23 +72,23 @@ export default function Footer() {
                         href={link.href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        style={{ color: "rgba(255,255,255,0.62)", fontSize: "0.9rem", textDecoration: "none", transition: "color 0.2s", display: "inline-block", padding: "2px 0" }}
-                        onMouseEnter={(e) => (e.currentTarget.style.color = "#fff")}
-                        onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(255,255,255,0.62)")}
+                        style={{ color: linkColor, fontSize: "0.9rem", textDecoration: "none", transition: "color 0.2s", display: "inline-block", padding: "2px 0" }}
+                        onMouseEnter={(e) => (e.currentTarget.style.color = ink)}
+                        onMouseLeave={(e) => (e.currentTarget.style.color = linkColor)}
                       >
                         {link.label}
                       </a>
                     ) : (
                       <Link
                         href={link.href}
-                        style={{ color: "rgba(255,255,255,0.62)", fontSize: "0.9rem", textDecoration: "none", transition: "color 0.2s", display: "inline-block", padding: "2px 0" }}
-                        onMouseEnter={(e) => (e.currentTarget.style.color = "#fff")}
-                        onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(255,255,255,0.62)")}
+                        style={{ color: linkColor, fontSize: "0.9rem", textDecoration: "none", transition: "color 0.2s", display: "inline-block", padding: "2px 0" }}
+                        onMouseEnter={(e) => (e.currentTarget.style.color = ink)}
+                        onMouseLeave={(e) => (e.currentTarget.style.color = linkColor)}
                       >
                         {link.href === "/creators" && link.label === "Creator Program" ? (
                           <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                             <span>Creator</span>
-                            <span style={{ color: "#ff6b2b", fontWeight: 600 }}>Program</span>
+                            <span style={{ color: light ? "#b63e0a" : "#ff6b2b", fontWeight: 600 }}>Program</span>
                           </span>
                         ) : (
                           link.label
@@ -98,26 +103,26 @@ export default function Footer() {
         </div>
 
         {/* Bottom Legal Bar */}
-        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: 28, gap: 16 }}>
-          <div style={{ fontSize: "0.84rem", color: "rgba(255,255,255,0.5)" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", borderTop: divider, paddingTop: 28, gap: 16 }}>
+          <div style={{ fontSize: "0.84rem", color: light ? legalColor : "rgba(255,255,255,0.5)" }}>
             © {new Date().getFullYear()} Palama. All rights reserved.
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 20 }}>
-            <Link href="/legal/privacy" style={{ fontSize: "0.84rem", color: "rgba(255,255,255,0.55)", textDecoration: "none" }}>
+            <Link href="/legal/privacy" style={{ fontSize: "0.84rem", color: legalColor, textDecoration: "none" }}>
               Privacy Policy
             </Link>
-            <Link href="/legal/terms" style={{ fontSize: "0.84rem", color: "rgba(255,255,255,0.55)", textDecoration: "none" }}>
+            <Link href="/legal/terms" style={{ fontSize: "0.84rem", color: legalColor, textDecoration: "none" }}>
               Terms of Use
             </Link>
-            <Link href="/support/status" style={{ fontSize: "0.84rem", color: "rgba(255,255,255,0.55)", textDecoration: "none" }}>
+            <Link href="/support/status" style={{ fontSize: "0.84rem", color: legalColor, textDecoration: "none" }}>
               Status
             </Link>
           </div>
         </div>
 
-        <div className="palama-footer-wordmark" style={{ width: "100%", display: "flex", justifyContent: "center", overflow: "hidden", borderTop: "1px solid rgba(255,255,255,0.08)", marginTop: 30, paddingTop: 36 }}>
+        <div className="palama-footer-wordmark" style={{ width: "100%", display: "flex", justifyContent: "center", overflow: "hidden", borderTop: light ? divider : "1px solid rgba(255,255,255,0.08)", marginTop: 30, paddingTop: 36 }}>
           <Link href="/" aria-label="Palama home" style={{ textDecoration: "none", display: "inline-block", width: "100%", textAlign: "center" }}>
-            <span style={{ fontFamily: "'Arial Black', 'Inter', sans-serif", fontSize: "clamp(54px, 21vw, 340px)", fontWeight: 900, letterSpacing: "-0.05em", background: "linear-gradient(to bottom, #4a4a50 0%, #1a1a20 100%)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", lineHeight: 0.85, display: "block", width: "100%" }}>
+            <span style={{ fontFamily: "'Arial Black', 'Inter', sans-serif", fontSize: "clamp(54px, 21vw, 340px)", fontWeight: 900, letterSpacing: "-0.05em", backgroundImage: light ? "linear-gradient(to bottom, #afb0b6, #e5e5eb)" : "linear-gradient(to bottom, #4a4a50 0%, #1a1a20 100%)", backgroundClip: "text", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", lineHeight: 0.85, display: "block", width: "100%" }}>
               Palama
             </span>
           </Link>
