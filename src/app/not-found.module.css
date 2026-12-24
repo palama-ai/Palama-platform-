@@ -1,0 +1,55 @@
+.space {
+  min-height:100svh;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  padding:96px 18px 64px;
+  text-align:center;
+  isolation:isolate;
+  position:relative;
+  background:radial-gradient(ellipse 52% 48% at 50% 39%,#0c2d6e 0%,#040f28 49%,transparent 100%),#000;
+  color:white;
+}
+.space::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  background:
+    radial-gradient(1px 1px at 14% 27%,#aac9ff,transparent) 0 0/113px 151px,
+    radial-gradient(1.4px 1.4px at 64% 58%,#eef6ff,transparent) 0 0/287px 181px,
+    radial-gradient(1px 1px at 86% 43%,#95beff,transparent) 0 0/169px 93px;
+  mask-image:linear-gradient(transparent,#000 26%,#000 48%,transparent 87%);
+}
+.illustration { width:min(100%,840px,97svh); position:relative; }
+.illustration svg { position:relative; z-index:1; display:block; width:100%; }
+.blackHole {
+  position:absolute;
+  width:54%;
+  height:auto;
+  /* Balance the bright lower-left arc against the sloping edge of the right 4. */
+  left:52.5%;
+  top:50%;
+  transform-origin:50% 55.5%;
+  transform:translate(-50%, -55.5%) rotate(-23deg);
+  mask-image:radial-gradient(ellipse closest-side,black 68%,transparent 100%);
+  pointer-events:none;
+}
+.space h1 { margin:clamp(22px,4vh,54px) 0 12px; font-size:clamp(42px,5vw,76px); letter-spacing:-.06em; font-weight:550; line-height:1.1; }
+.space p { font-size:clamp(16px,1.45vw,21px); color:#b0b9ce; line-height:1.5; text-wrap:balance; }
+.actions { display:flex; flex-wrap:wrap; justify-content:center; gap:12px; margin-top:32px; }
+.actions a,.actions button {
+  display:flex; gap:9px; align-items:center; justify-content:center; border-radius:50px;
+  font-size:15px; font-weight:550; padding:14px 22px; cursor:pointer; transition:background .18s;
+}
+.actions a { background:white; color:#050812; }
+.actions a:hover { background:#cddfff; }
+.actions button { border:1px solid #ffffff40; background:#ffffff08; }
+.actions button:hover { background:#ffffff1c; }
+.actions :focus-visible { outline:3px solid #689fff; outline-offset:4px; }
+@media(max-width:600px) {
+  .space { background:radial-gradient(ellipse 70% 28% at 50% 36%,#103478,#03091a 65%,transparent),black; }
+  .actions a,.actions button { padding:13px 16px; font-size:14px; }
+  .space h1 { margin-top:44px; }
+}
