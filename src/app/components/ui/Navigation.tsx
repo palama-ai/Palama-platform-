@@ -149,6 +149,7 @@ const navStructure: NavItem[] = [
       title: "Explore Products",
       links: [
         { label: "Palama Co-Worker", href: "/download" },
+        { label: "Milo", href: "/milo" },
         { label: "Palama Browser", href: "/browser" },
       ]
     },
@@ -309,6 +310,7 @@ export function Navigation() {
   const getLogoSuffix = () => {
     if (!pathname || pathname === "/") return "LAB";
     if (pathname.startsWith("/download")) return "Co-Worker";
+    if (pathname === "/milo") return "Milo";
     if (pathname.startsWith("/products")) return "Products";
     if (pathname.startsWith("/browser")) return "Browser";
     if (pathname.startsWith("/platform")) return "Platform";
