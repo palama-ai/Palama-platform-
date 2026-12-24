@@ -39,10 +39,8 @@
 }
 .stage:after { content:""; position:absolute; inset:auto -25px 0; height:9svh; background:linear-gradient(transparent,#050608); }
 .mascot { width:clamp(105px,16svh,174px); overflow:visible; filter:drop-shadow(0 6px 5px #020d3366); }
-.wave { transform-origin:86px 180px; animation:wave 6s ease-in-out infinite; }
 .body { animation:breathe 4s ease-in-out infinite; }
-.eyes { transform-origin:180px 102px; animation:blink 6.5s infinite; }
-@keyframes wave { 0%,32%,100% {transform:rotate(0)} 7%,21% {transform:rotate(14deg)} 14%,28% {transform:rotate(-6deg)} }
+.eyes { transform-origin:180px 112px; animation:blink 6.5s infinite; }
 @keyframes breathe { 50% { transform:translateY(4px) } }
 @keyframes blink {0%,45%,49%,100% {transform:scaleY(1)} 47% {transform:scaleY(.08)}}
 .demo,.privacy { margin:auto; width:min(90%,980px); padding:90px 0; text-align:center; }

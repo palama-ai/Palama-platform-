@@ -76,8 +76,9 @@ const products = [
     name: "Milo",
     icon: (
       <>
-        <path d="M2 9 5.7 5.2Q7 4 9.2 4H15a7.2 7.2 0 0 1 2 14.1l-5.3 1.7 2.4-3.8H8q-2 0-3.8 1.2l1.3-2.7Q6.2 13 8 13h7a2.5 2.5 0 0 0 0-5H6.5Q4 8 2 9Z" />
-        <path d="M9 10.1v.9m3-.9v.9" strokeWidth="1.7" />
+        <rect x="1" y="6" width="22" height="12" rx="6" />
+        <rect x="4.6" y="9.5" width="14.8" height="5" rx="2.5" fill="currentColor" stroke="none" />
+        <path d="M10.5 11.4v1.2m3-1.2v1.2" stroke="white" strokeWidth="1.1" />
       </>
     ),
   },
