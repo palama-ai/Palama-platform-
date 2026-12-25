@@ -2,59 +2,59 @@ import { LegalPage } from "../LegalPage";
 import { sitePageMetadata } from "@/lib/site-metadata";
 
 export const metadata = sitePageMetadata({
-  title: "سياسة الاسترجاع",
-  description: "سياسة استرجاع مبالغ اشتراكات Palama المدفوعة عبر Paddle.",
+  title: "Refund Policy",
+  description: "How to request refunds for paid Palama subscriptions.",
   path: "/legal/refund-policy",
 });
 
 export default function RefundPolicyPage() {
   return (
     <LegalPage
-      eyebrow="السياسات القانونية"
-      title="سياسة الاسترجاع"
-      intro="توضح هذه السياسة كيفية طلب استرجاع مبالغ اشتراكات Palama، وهي المرجع المعتمد لطلبات الاسترجاع. وعند اختلافها مع بند استرجاع آخر في شروط الاستخدام، تُطبّق هذه السياسة، مع بقاء أي حقوق قانونية إلزامية يتمتع بها العميل."
-      direction="rtl"
-      effectiveDate="تاريخ السريان: 25 ديسمبر 2026"
+      eyebrow="Legal"
+      title="Refund Policy"
+      intro="This policy explains how to request a refund for a paid Palama subscription. It governs refund requests if another refund statement in our Terms of Use conflicts with it, while preserving any mandatory consumer rights."
+      direction="ltr"
+      effectiveDate="Effective date: December 25, 2026"
       sections={[
         {
-          title: "1. نطاق السياسة",
+          title: "1. Scope",
           paragraphs: [
-            "تنطبق هذه السياسة على الدفعات المدفوعة مقابل اشتراكات Palama، بما فيها الدفعات عند بدء الاشتراك ودفعات التجديد. تظهر الأسعار ومزايا كل خطة قبل إتمام الشراء.",
-            "تُعالج الدفعات والضرائب والاشتراكات عبر Paddle، وقد تظهر Paddle بصفتها البائع المسجل في إيصالك. وتُقدَّم طلبات الاسترجاع المتعلقة بهذه الدفعات من خلال قنوات Paddle أو بمراسلتنا للمساعدة.",
+            "This policy applies to payments for Palama subscriptions, including initial subscription payments and renewals. Plan prices and features are shown before purchase.",
+            "Payments, taxes, and subscriptions are processed through Paddle, which may appear as the merchant of record on your receipt. You can submit refund requests through Paddle or contact us for help.",
           ],
         },
         {
-          title: "2. ضمان استرجاع كامل خلال 7 أيام",
+          title: "2. Full refunds within 7 days",
           paragraphs: [
-            "يمكنك طلب استرجاع كامل مبلغ أي دفعة اشتراك خلال سبعة أيام تقويمية من تاريخ تحصيلها. لا نخصم من هذا الاسترجاع قيمة الاستخدام الذي حدث خلال الأيام السبعة.",
-            "تبدأ المهلة من تاريخ كل دفعة، بما في ذلك دفعة التجديد. ويجب تقديم الطلب خلال المهلة حتى ينطبق ضمان الاسترجاع الكامل الوارد في هذا القسم.",
+            "You may request a full refund of any subscription payment within seven calendar days of the date it was charged. We will not deduct the value of usage during those seven days.",
+            "The seven-day period starts on the date of each charge, including a renewal charge. Submit your request within that period to receive the full-refund guarantee in this section.",
           ],
         },
         {
-          title: "3. الطلبات بعد مرور 7 أيام",
+          title: "3. Requests after 7 days",
           paragraphs: [
-            "إذا قُدّم الطلب بعد انتهاء الأيام السبعة، يُحسب الاسترجاع الجزئي بطرح قيمة الاستخدام الفعلي من مبلغ الدفعة الحالية، ثم يُعاد المبلغ المتبقي إن وُجد. تُحتسب قيمة الاستخدام وفق تعرفة الاستخدام التي عُرضت عند الشراء، ولا تُضاف رسوم إدارية على الاسترجاع.",
-            "إذا لم يكن للاستخدام سعر معلن يمكن تطبيقه على الخطة، فلا نخصم قيمة غير محددة منه. لا تُفرض رسوم إدارية أو اقتطاعات تقديرية غير موضحة للعميل.",
+            "For a request made after the seven-day period, we calculate a partial refund by subtracting the value of actual usage from the current payment and refunding any remaining balance. Usage is valued using the rates shown at purchase. We do not charge an administrative fee.",
+            "If no published usage rate applies to your plan, we will not deduct an unspecified amount. We do not apply undisclosed or estimated deductions.",
           ],
         },
         {
-          title: "4. إلغاء التجديد",
+          title: "4. Subscription cancellation",
           paragraphs: [
-            "إيقاف التجديد التلقائي يمنع تحصيل دفعات مستقبلية، لكنه لا يرسل طلب استرجاع تلقائيًا. لطلب استرجاع دفعة حالية، اتبع الخطوات أدناه. يمكنك إدارة الاشتراك من رابط إدارة الاشتراك في رسالة إيصال Paddle أو عبر بوابة Paddle.",
+            "Turning off automatic renewal prevents future charges but does not automatically submit a refund request. To request a refund for a current payment, follow the steps below. You can manage your subscription through the subscription link in your Paddle receipt or through Paddle's customer portal.",
           ],
         },
         {
-          title: "5. الأعطال والدفعات غير الصحيحة والحقوق القانونية",
+          title: "5. Service issues, incorrect charges, and legal rights",
           paragraphs: [
-            "إذا تعذر عليك الوصول إلى الخدمة بسبب عطل جوهري مستمر، أو ظهرت دفعة مكررة أو غير مصرح بها، فتواصل معنا أو مع Paddle بسرعة حتى نتحقق من الحالة ونعالجها وفق القانون وشروط الدفع المنطبقة.",
-            "ضمان الأيام السبعة لا يحد من أي حق في التراجع أو الاسترجاع يمنحه القانون المحلي بمدة أطول أو بشروط أكثر حماية. عند اختلاف هذه السياسة مع حق قانوني إلزامي، يُطبّق الحق القانوني. كما قد تنظر Paddle في طلبات أخرى وفق سياسة الاسترجاع الخاصة بها.",
+            "If a persistent material issue prevents you from accessing the service, or you see a duplicate or unauthorized charge, contact us or Paddle promptly so we can review it under applicable law and payment terms.",
+            "The seven-day guarantee does not limit any withdrawal or refund right that gives you a longer period or greater protection under local law. Mandatory legal rights prevail over this policy. Paddle may also review other requests under its own refund policy.",
           ],
         },
         {
-          title: "6. كيفية تقديم الطلب",
+          title: "6. How to request a refund",
           paragraphs: [
-            "استخدم رابط الدعم أو إدارة المعاملة الموجود في إيصال Paddle، أو زر paddle.net واختر طلب استرجاع. أرسل عنوان البريد المستخدم عند الشراء ورقم الطلب إن توفر، واشرح باختصار سبب الطلب. لا ترسل رقم البطاقة كاملًا أو رمز الأمان.",
-            "تُعاد المبالغ الموافق عليها إلى وسيلة الدفع الأصلية متى أمكن، ويعتمد ظهورها في الحساب على وقت معالجة Paddle والبنك أو مزود الدفع.",
+            "Use the support or transaction-management link in your Paddle receipt, or visit paddle.net and select Request refund. Include the email used for the purchase and your order number if available, and briefly explain your request. Do not send your full card number or security code.",
+            "Approved refunds are sent to the original payment method where possible. The time it takes to appear depends on Paddle, your bank, or your payment provider.",
           ],
         },
       ]}
