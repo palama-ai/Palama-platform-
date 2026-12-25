@@ -18,6 +18,7 @@ const labels: Record<string, string> = {
   "/developers/sdk": "SDKs",
   "/legal": "Legal",
   "/legal/terms": "Terms of Use",
+  "/legal/refund-policy": "Refund Policy",
   "/legal/privacy": "Privacy Policy",
   "/legal/brand": "Brand Guidelines",
   "/support": "Support",

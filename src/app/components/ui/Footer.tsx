@@ -39,6 +39,7 @@ const footerColumns: {
     links: [
       { label: "Terms of Use", href: "/legal/terms" },
       { label: "Privacy Policy", href: "/legal/privacy" },
+      { label: "Refund Policy", href: "/legal/refund-policy" },
     ]
   }
 ];
@@ -113,6 +114,9 @@ export default function Footer() {
             </Link>
             <Link href="/legal/terms" style={{ fontSize: "0.84rem", color: legalColor, textDecoration: "none" }}>
               Terms of Use
+            </Link>
+            <Link href="/legal/refund-policy" style={{ fontSize: "0.84rem", color: legalColor, textDecoration: "none" }}>
+              Refund Policy
             </Link>
             <Link href="/support/status" style={{ fontSize: "0.84rem", color: legalColor, textDecoration: "none" }}>
               Status
