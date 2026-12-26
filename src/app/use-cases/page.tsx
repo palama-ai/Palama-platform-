@@ -17,7 +17,7 @@ export default function UseCasesPage() {
       <WorkflowDemo />
       <div className={styles.cta}>
         <Link href="/download">Download Palama <ArrowUpRight size={16}/></Link>
-        <Link href="/dashboard">Join the waitlist <ArrowUpRight size={16}/></Link>
+        <Link href="/dashboard">Get started <ArrowUpRight size={16}/></Link>
       </div>
     </div>
   );

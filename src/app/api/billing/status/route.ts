@@ -4,6 +4,7 @@ import { normalizeEntitlement, getEntitlement, getSubscriptionForUser, isPaidEnt
 import { publicCheckoutConfig } from '@/lib/freemius'
 import { ACCESS_WEEKLY_BUDGET_USD, PLANS } from '@/lib/plans'
 import { autoRenewal, getBudgetSnapshot } from '@/lib/budget'
+import { NEW_PAID_SUBSCRIPTIONS_PAUSED } from '@/lib/subscription-pause'
 
 export const dynamic = 'force-dynamic'
 
@@ -48,7 +49,14 @@ export async function GET(request: Request) {
     ? normalizeEntitlement(snapshot.entitlement)
     : await getEntitlement(user.id)
 
-  const checkout = publicCheckoutConfig()
+  const config = publicCheckoutConfig()
+
+  const active = isPaidEntitlement(entitlement)
+  const checkout = NEW_PAID_SUBSCRIPTIONS_PAUSED
+    ? { configured: active && config.configured,
+        embedded: false, productId: null, publicKey: null,
+        portalUrl: config.portalUrl, plans: {} }
+    : config
 
   return NextResponse.json(
     {
@@ -62,7 +70,7 @@ export async function GET(request: Request) {
         subscription_id: entitlement.subscriptionId,
         name: entitlement.planName,
         is_paid: entitlement.isPaid,
-        active: isPaidEntitlement(entitlement),
+        active,
         status: entitlement.status,
         current_period_end: entitlement.currentPeriodEnd,
         cancel_at_period_end: entitlement.cancelAtPeriodEnd,
@@ -100,7 +108,7 @@ export async function GET(request: Request) {
           amount_usd: p.amountUSD,
           period_label: p.periodLabel,
           note: p.note || null,
-          available: plan.isPaid && Boolean(checkout.plans[plan.key]?.[p.cycle]),
+          available: plan.isPaid && checkout.configured && Boolean(config.plans[plan.key]?.[p.cycle]),
         })),
         usage_multiplier:
           Math.round((plan.weeklyBudgetUSD / ACCESS_WEEKLY_BUDGET_USD) * 100) / 100,

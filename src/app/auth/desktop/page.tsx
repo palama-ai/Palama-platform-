@@ -9,7 +9,7 @@ import { AuthSplitShell, GoogleMark } from "../_components/AuthSplitShell";
 
 /**
  * Palama Desktop authorize page (browser OAuth handoff).
- * Enforces email verification and onboarding before returning tokens
+ * Enforces email verification before returning tokens
  * back to Palama Desktop via palama://auth.
  */
 export default function DesktopAuthPage() {
@@ -52,10 +52,6 @@ export default function DesktopAuthPage() {
               next: desktopReturnPath,
             });
             router.replace(`/auth/verify?${qs.toString()}`);
-            return;
-          }
-          if (!st.onboardingCompleted && !st.isAdmin) {
-            router.replace(`/onboarding?next=${encodeURIComponent(desktopReturnPath)}`);
             return;
           }
           const approvedNow = Boolean(st.approved || st.isAdmin);
@@ -148,7 +144,7 @@ export default function DesktopAuthPage() {
             ? "Connect desktop app"
             : isApproved
             ? "Authorize desktop app"
-            : "Account queued"}
+            : "Check your connection"}
         </h1>
 
         <p className="pa-sub">
@@ -157,7 +153,7 @@ export default function DesktopAuthPage() {
           {status === "ready" &&
             (isApproved
               ? "Confirm authorization to sign in inside the Palama Desktop application."
-              : "Your profile is saved. Return to Palama Desktop to view your waitlist status.")}
+              : "We could not verify your account. Refresh this page to try again.")}
           {status === "sent" && "Your session is ready. Switch back to the Palama Desktop window if it is already in focus."}
         </p>
       </div>
@@ -256,7 +252,7 @@ export default function DesktopAuthPage() {
             >
               <span style={{ color: "#71717a" }}>Status</span>
               <span style={{ color: "#f4f4f5", fontWeight: 500 }}>
-                {isApproved ? "Authorized" : "Early Access Queue"}
+                {isApproved ? "Authorized" : "Access unverified"}
               </span>
             </div>
           </div>

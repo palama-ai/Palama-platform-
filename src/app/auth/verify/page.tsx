@@ -49,8 +49,6 @@ function VerifyPageContent() {
   const searchParams = useSearchParams() ?? new URLSearchParams();
   const email = (searchParams.get("email") || "").trim();
   const nextPath = safeNext(searchParams.get("next"));
-  const onboardingDest =
-    nextPath !== "/dashboard" ? `/onboarding?next=${encodeURIComponent(nextPath)}` : "/onboarding";
 
   const supabase = createClient();
 
@@ -62,20 +60,10 @@ function VerifyPageContent() {
         setError(null);
       }
       try {
-        const res = await fetch("/api/waitlist/status", { cache: "no-store" });
-        if (res.ok) {
-          const st = await res.json();
-          if (st.emailVerified) {
-            setVerified(true);
-            const target = st.onboardingCompleted || st.isAdmin ? nextPath : onboardingDest;
-            router.replace(target);
-            return;
-          }
-        }
         const { data } = await supabase.auth.getUser();
         if (data?.user && (data.user.email_confirmed_at || (data.user as any).confirmed_at)) {
           setVerified(true);
-          router.replace(onboardingDest);
+          router.replace(nextPath);
           return;
         }
         if (manual) {
@@ -89,7 +77,7 @@ function VerifyPageContent() {
         if (manual) setChecking(false);
       }
     },
-    [nextPath, onboardingDest, router, supabase]
+    [nextPath, router, supabase]
   );
 
   // Poll automatically every 3 seconds + on window focus (catches link clicked in another tab)
@@ -102,7 +90,7 @@ function VerifyPageContent() {
     const { data: authSub } = supabase.auth.onAuthStateChange((_evt, sess) => {
       if (sess?.user && (sess.user.email_confirmed_at || (sess.user as any).confirmed_at)) {
         setVerified(true);
-        router.replace(onboardingDest);
+        router.replace(nextPath);
       }
     });
 
@@ -111,7 +99,7 @@ function VerifyPageContent() {
       window.removeEventListener("focus", onFocus);
       authSub.subscription.unsubscribe();
     };
-  }, [checkVerificationStatus, onboardingDest, router, supabase]);
+  }, [checkVerificationStatus, nextPath, router, supabase]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -128,7 +116,7 @@ function VerifyPageContent() {
         type: "signup",
         email,
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(onboardingDest)}`,
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
         },
       });
       if (resendError) {
@@ -142,7 +130,7 @@ function VerifyPageContent() {
     }
   };
 
-  const loginUrl = `/auth/login?next=${encodeURIComponent(onboardingDest)}`;
+  const loginUrl = `/auth/login?next=${encodeURIComponent(nextPath)}`;
 
   return (
     <div className="palama-verify-split">

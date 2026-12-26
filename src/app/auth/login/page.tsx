@@ -48,11 +48,6 @@ function LoginPageContent() {
           router.push(`/auth/verify?${qs.toString()}`);
           return;
         }
-        if (!st.onboardingCompleted && !st.isAdmin) {
-          const qs = nextPath !== "/dashboard" ? `?next=${encodeURIComponent(nextPath)}` : "";
-          router.push(`/onboarding${qs}`);
-          return;
-        }
       }
     } catch {}
     router.push(nextPath);

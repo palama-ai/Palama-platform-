@@ -79,10 +79,6 @@ export default function DevicesPage() {
             );
             return;
           }
-          if (!wData.onboardingCompleted && !wData.isAdmin) {
-            router.replace("/onboarding");
-            return;
-          }
           if (!wData.approved && !wData.isAdmin) {
             router.replace("/dashboard");
             return;

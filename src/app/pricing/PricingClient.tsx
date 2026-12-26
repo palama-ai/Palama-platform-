@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import CancelSubscription from "./CancelSubscription";
+import { NEW_PAID_SUBSCRIPTIONS_PAUSED, SUBSCRIPTION_PAUSE_MESSAGE } from "@/lib/subscription-pause";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -191,6 +192,7 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
   const plans = status?.plans ?? initialPlans;
   const checkout = status?.checkout ?? null;
   const currentPlan = status?.plan ?? null;
+  const paused = NEW_PAID_SUBSCRIPTIONS_PAUSED && !currentPlan?.active;
 
   const claimAfterPurchase = useCallback(
     async (payload: {
@@ -242,6 +244,10 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
 
   const startCheckout = useCallback(
     async (plan: PlanDto, cycle: Cycle) => {
+      if (paused) {
+        setNotice({ kind: "err", text: SUBSCRIPTION_PAUSE_MESSAGE });
+        return;
+      }
       if (!signedIn) {
         setNotice({
           kind: "err",
@@ -269,7 +275,10 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
         });
         const payload = res.ok ? ((await res.json()) as CheckoutDto) : null;
         if (!res.ok || !payload) {
-          const message = res.status === 409
+          const reason = await res.json().catch(() => null);
+          const message = reason?.code === "new_subscriptions_paused"
+            ? SUBSCRIPTION_PAUSE_MESSAGE
+            : res.status === 409
             ? "You already have an active subscription. Use Manage billing to change it."
             : "We couldn’t start checkout. Please try again later or contact office@palamalab.com.";
           setNotice({ kind: "err", text: message });
@@ -341,7 +350,7 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
         setBusyPlan(null);
       }
     },
-    [checkout, signedIn, claimAfterPurchase, pollForActivation, fromDesktop]
+    [checkout, signedIn, claimAfterPurchase, pollForActivation, fromDesktop, paused]
   );
 
   return (
@@ -357,7 +366,16 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
           <p style={{ fontSize: "1.05rem", color: "#a1a1aa", margin: 0, lineHeight: 1.65 }}>
             One ecosystem. Different levels of capability. Choose the plan that fits the way you work.
           </p>
-          {fromDesktop && (
+          {paused && !loading && (
+            <p role="status" id="subscription-pause" style={{
+              margin: "20px auto 0", maxWidth: 600, padding: "14px 20px",
+              background: "#211c13", border: "1px solid #49371e", borderRadius: 14,
+              color: "#f6d9a7", fontSize: "0.94rem", lineHeight: 1.6,
+            }}>
+              {SUBSCRIPTION_PAUSE_MESSAGE}
+            </p>
+          )}
+          {fromDesktop && !paused && (
             <p style={{ fontSize: "0.9rem", color: "#71717a", marginTop: 14 }}>
               Your Palama Desktop account is linked — plans purchased here apply to the desktop app automatically.
             </p>
@@ -492,7 +510,9 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
                 const upgrade = currentPlan?.active && currentPlan.key === "flow" && plan.key === "prime";
                 const downgrade = currentPlan?.active && currentPlan.key === "prime" && plan.key === "flow";
                 const busy = busyPlan === plan.key;
-                const buttonLabel = upgrade ? "Upgrade to Prime"
+                const blocked = paused && plan.is_paid;
+                const buttonLabel = blocked ? "Temporarily unavailable"
+                  : upgrade ? "Upgrade to Prime"
                   : downgrade ? (checkout?.portalUrl ? "Manage billing" : "Included in Prime")
                   : isCurrent
                   ? "Current plan"
@@ -599,7 +619,8 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
 
                     <button
                       type="button"
-                      disabled={busy || isCurrent || (downgrade && !checkout?.portalUrl) || (plan.is_paid ? !activePricing?.available : signedIn)}
+                      aria-describedby={blocked ? "subscription-pause" : undefined}
+                      disabled={blocked || busy || isCurrent || (downgrade && !checkout?.portalUrl) || (plan.is_paid ? !activePricing?.available : signedIn)}
                       onClick={() => {
                         if (downgrade) {
                           if (checkout?.portalUrl) window.location.assign(checkout.portalUrl);
@@ -618,7 +639,7 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
                         borderRadius: 999,
                         fontSize: "0.95rem",
                         fontWeight: 700,
-                        cursor: busy || isCurrent || (!plan.is_paid && signedIn) ? "default" : "pointer",
+                        cursor: blocked ? "not-allowed" : busy || isCurrent || (!plan.is_paid && signedIn) ? "default" : "pointer",
                         display: "inline-flex",
                         alignItems: "center",
                         justifyContent: "center",
@@ -626,13 +647,13 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
                         color: plan.badge || !plan.is_paid ? "#000" : "#fff",
                         background: plan.badge || !plan.is_paid ? "#fff" : "transparent",
                         border: plan.badge || !plan.is_paid ? "none" : "1px solid rgba(255,255,255,0.28)",
-                        opacity: isCurrent ? 0.65 : 1,
+                        opacity: blocked || isCurrent ? 0.65 : 1,
                       }}
                     >
                       {busy && <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} />}
                       {buttonLabel}
                     </button>
-                    {plan.is_paid && !isCurrent && !downgrade && activePricing && (
+                    {plan.is_paid && !blocked && !isCurrent && !downgrade && activePricing && (
                       <small style={{color:"#a1a1aa",lineHeight:1.45,textAlign:"center"}}>
                         Renews automatically {activeCycle === "annual" ? "every year" : "each month"} until cancelled.
                       </small>
@@ -642,7 +663,7 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
                         Review your credit for unused Flow time and the amount due before confirming.
                       </small>
                     )}
-                    {plan.is_paid && status && !checkout?.configured && (
+                    {plan.is_paid && !blocked && status && !checkout?.configured && (
                       <div style={{ fontSize: "0.78rem", color: "#71717a", textAlign: "center", marginTop: -6 }}>
                         Online checkout is not configured yet.
                       </div>

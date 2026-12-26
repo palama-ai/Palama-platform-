@@ -24,17 +24,12 @@ async function resolvePostAuthDestination(
   try {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return requestedNext
-    const state = await getWaitlistStateForUser(user, supabase)
+    const state = getWaitlistStateForUser(user)
     if (!state.emailVerified) {
       const qs = new URLSearchParams()
       if (user.email) qs.set('email', user.email)
       if (requestedNext && requestedNext !== '/dashboard') qs.set('next', requestedNext)
       return `/auth/verify?${qs.toString()}`
-    }
-    if (!state.onboardingCompleted && !state.isAdmin) {
-      const targetAfterOnboarding = requestedNext.startsWith('/onboarding') ? '/dashboard' : requestedNext
-      const qs = targetAfterOnboarding !== '/dashboard' ? `?next=${encodeURIComponent(targetAfterOnboarding)}` : ''
-      return `/onboarding${qs}`
     }
   } catch {}
   return requestedNext

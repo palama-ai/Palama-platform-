@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { preload } from "react-dom";
 import Link from "next/link";
 import { motion } from "framer-motion";
@@ -11,7 +11,6 @@ import {
   Monitor,
   ShieldCheck,
 } from "lucide-react";
-import { createClient } from "@/utils/supabase/client";
 import { MicrosoftStoreBadge } from "../components/ui/MicrosoftStoreBadge";
 
 const WINDOWS_URL = process.env.NEXT_PUBLIC_WINDOWS_DOWNLOAD_URL || "";
@@ -72,50 +71,10 @@ const WORKFLOW_MODES = [
 ] as const;
 
 export default function DownloadPage() {
-  const supabase = createClient();
   preload("/download-hero-bg.webp", { as: "image", fetchPriority: "high" });
   preload("/palama-app-showcase.webp", { as: "image", fetchPriority: "high" });
   const [selectedPlatform, setSelectedPlatform] = useState<"windows" | "macos">("windows");
   const [activeMode, setActiveMode] = useState<string>("execution");
-  const [email, setEmail] = useState("");
-  const [state, setState] = useState<"idle" | "sending" | "done" | "error">("idle");
-  const [msg, setMsg] = useState("");
-
-  useEffect(() => {
-    let cancelled = false;
-    supabase.auth.getUser().then(({ data }) => {
-      if (!cancelled && data.user?.email) setEmail((e) => e || data.user.email!);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [supabase]);
-
-  const joinMac = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
-      setMsg("Enter a valid email address.");
-      setState("error");
-      return;
-    }
-    setState("sending");
-    setMsg("");
-    const { error } = await supabase.from("waitlist").insert({ email: clean, platform: "macos" });
-    if (error) {
-      if ((error as { code?: string }).code === "23505") {
-        setMsg("You're already on the macOS waitlist.");
-        setState("done");
-      } else {
-        setMsg("Could not join right now. Please try again later.");
-        setState("error");
-      }
-      return;
-    }
-    setState("done");
-    setMsg("You're on the macOS waitlist. We'll notify you at launch.");
-  };
-
   const currentMode = WORKFLOW_MODES.find((m) => m.id === activeMode) || WORKFLOW_MODES[0];
 
   return (
@@ -402,43 +361,6 @@ export default function DownloadPage() {
           color: #a1a1aa;
           margin-left: auto;
         }
-        .cx-form {
-          display: flex;
-          gap: 8px;
-        }
-        .cx-input {
-          flex: 1;
-          min-width: 0;
-          background: rgba(255,255,255,0.04);
-          border: 1px solid rgba(255,255,255,0.14);
-          border-radius: 12px;
-          padding: 13px 16px;
-          color: #ffffff;
-          font-size: 0.92rem;
-          font-family: inherit;
-          outline: none;
-        }
-        .cx-input:focus {
-          border-color: rgba(255,255,255,0.38);
-        }
-        .cx-join {
-          padding: 0 22px;
-          height: 46px;
-          border-radius: 12px;
-          border: none;
-          background: #ffffff;
-          color: #09090b;
-          font-size: 0.9rem;
-          font-weight: 600;
-          font-family: inherit;
-          cursor: pointer;
-          white-space: nowrap;
-        }
-        .cx-join:disabled {
-          opacity: 0.6;
-          cursor: not-allowed;
-        }
-        .cx-err { color: #f87171; font-size: 0.88rem; margin: 6px 0 0; }
 
         @media (max-width: 860px) {
           .cx-mode-panel {
@@ -462,8 +384,6 @@ export default function DownloadPage() {
           .cx-showcase { border-radius: 14px; margin-bottom: 52px; }
           .cx-modes-wrap, .cx-install-section { padding: 48px 0 64px; }
           .cx-platform-card { padding: 155px 8px 16px; }
-          .cx-form { flex-direction: column; }
-          .cx-join { width: 100%; }
         }
       `}</style>
 
@@ -516,7 +436,7 @@ export default function DownloadPage() {
                   }}
                 >
                   <AppleVectorIcon size={18} />
-                  <span>Join macOS waitlist</span>
+                  <span>macOS coming soon</span>
                 </a>
               )}
 
@@ -667,7 +587,7 @@ export default function DownloadPage() {
               </div>
             </div>
 
-            {/* macOS Waitlist Stage */}
+            {/* macOS preview */}
             <div className="cx-platform-card">
               <div className="cx-card-art" aria-hidden="true">
                 <img
@@ -691,60 +611,10 @@ export default function DownloadPage() {
                   <span className="cx-os-meta">Coming soon</span>
                 </div>
                 <p style={{ fontSize: "0.95rem", color: "#a1a1aa", lineHeight: 1.55, margin: 0 }}>
-                  Apple Silicon universal release. Get notified at launch.
+                  Palama Co-Worker for Apple Silicon is in development.
                 </p>
               </div>
 
-              <div className="cx-card-inner">
-                {state === "done" ? (
-                  <div
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 12,
-                      height: 46,
-                      padding: "0 18px 0 12px",
-                      borderRadius: 9999,
-                      background: "rgba(255, 255, 255, 0.04)",
-                      border: "1px solid rgba(255, 255, 255, 0.14)",
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: 22,
-                        height: 22,
-                        borderRadius: 9999,
-                        background: "#ffffff",
-                        color: "#09090b",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        flexShrink: 0,
-                      }}
-                    >
-                      <Check size={13} strokeWidth={2.5} />
-                    </span>
-                    <span style={{ color: "#f4f4f5", fontSize: "0.9rem", fontWeight: 500 }}>
-                      {msg || "You're on the macOS waitlist."}
-                    </span>
-                  </div>
-                ) : (
-                  <form className="cx-form" onSubmit={joinMac}>
-                    <input
-                      className="cx-input"
-                      type="email"
-                      placeholder="you@example.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      disabled={state === "sending"}
-                    />
-                    <button className="cx-join" disabled={state === "sending"}>
-                      {state === "sending" ? "Saving..." : "Notify me"}
-                    </button>
-                  </form>
-                )}
-                {state === "error" && <p className="cx-err">{msg}</p>}
-              </div>
             </div>
           </div>
         </section>

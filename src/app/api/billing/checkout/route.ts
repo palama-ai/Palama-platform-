@@ -2,6 +2,7 @@ import { upgradeLink } from '@/lib/freemius-upgrade'
 import { getAdminClient } from '@/lib/token-usage'
 import { NextResponse } from 'next/server'
 import { resolveBillingUser } from '@/lib/billing-auth'
+import { NEW_PAID_SUBSCRIPTIONS_PAUSED, SUBSCRIPTION_PAUSE_MESSAGE } from '@/lib/subscription-pause'
 import { recordBillingIntent, syncPlanCatalog } from '@/lib/billing'
 import { buildHostedCheckoutUrl, freemiusPlanIdFor, signClaimToken } from '@/lib/freemius'
 import { getPlanByKey, type BillingCycle, type PlanKey } from '@/lib/plans'
@@ -47,8 +48,17 @@ export async function POST(request: Request) {
   }
   const cycle = requestedCycle
 
+  const paused = () => NextResponse.json(
+    { code: 'new_subscriptions_paused', error: SUBSCRIPTION_PAUSE_MESSAGE },
+    { status: 503, headers: { 'Cache-Control': 'no-store' } }
+  )
+  // Only an authorized Freemius Flow-to-Prime change can reuse a subscription.
+  if (NEW_PAID_SUBSCRIPTIONS_PAUSED && plan.key !== 'prime') {
+    return paused()
+  }
   const planId = freemiusPlanIdFor(plan.key, cycle)
   if (!planId) {
+    if (NEW_PAID_SUBSCRIPTIONS_PAUSED) return paused()
     return NextResponse.json(
       {
         error:
@@ -91,6 +101,7 @@ export async function POST(request: Request) {
     return unavailable()
   }
 
+  if (NEW_PAID_SUBSCRIPTIONS_PAUSED) return paused()
   void syncPlanCatalog()
   await recordBillingIntent(user.id, user.email || null, plan.key as PlanKey)
 

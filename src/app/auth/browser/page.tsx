@@ -12,7 +12,6 @@ const STATE_RE = /^[a-zA-Z0-9._-]{8,128}$/;
 interface WaitlistStatusPayload {
   email?: string | null;
   emailVerified?: boolean;
-  onboardingCompleted?: boolean;
   status?: "pending" | "approved" | "rejected";
   approved?: boolean;
   isAdmin?: boolean;
@@ -46,7 +45,7 @@ function resolveBrowserCallbackBase(raw: string | null): string {
 /**
  * Palama Browser authorize page (OAuth handoff).
  * Uses the same Palama account identity as Palama Co-Worker, enforces
- * email verification and onboarding, and returns tokens via palama-browser://auth.
+ * email verification, and returns tokens via palama-browser://auth.
  */
 export default function BrowserAuthPage() {
   return (
@@ -120,10 +119,6 @@ function BrowserAuthContent() {
             next: selfNext,
           });
           router.replace(`/auth/verify?${qs.toString()}`);
-          return;
-        }
-        if (st.onboardingCompleted === false && !st.isAdmin) {
-          router.replace(`/onboarding?next=${encodeURIComponent(selfNext)}`);
           return;
         }
         setIsApproved(Boolean(st.approved || st.isAdmin));
@@ -251,7 +246,7 @@ function BrowserAuthContent() {
               ? "Connect Palama Browser"
               : isApproved
                 ? "Authorize browser app"
-                : "Account queued"}
+                : "Check your connection"}
         </h1>
 
         <p className="pa-sub">
@@ -261,7 +256,7 @@ function BrowserAuthContent() {
           {status === "ready" &&
             (isApproved
               ? "Confirm authorization to sign in inside the Palama Browser application."
-              : "Your profile is saved. Return to Palama Browser or Dashboard to check your early-access status.")}
+              : "We could not verify your account. Refresh this page to try again.")}
           {status === "sent" &&
             "Your session is ready. Switch back to the Palama Browser window if it is already in focus."}
         </p>
@@ -369,7 +364,7 @@ function BrowserAuthContent() {
             >
               <span style={{ color: "#71717a" }}>Status</span>
               <span style={{ color: "#f4f4f5", fontWeight: 500 }}>
-                {isApproved ? "Authorized" : "Early Access Queue"}
+                {isApproved ? "Authorized" : "Access unverified"}
               </span>
             </div>
             {usedPercent !== null && (

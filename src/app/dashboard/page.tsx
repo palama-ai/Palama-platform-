@@ -10,7 +10,6 @@ import {
   Download,
   Gauge,
   Laptop,
-  LogOut,
   Monitor,
   Power,
   RefreshCw,
@@ -93,8 +92,7 @@ export default function DashboardPage() {
   // Auth & Profile
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
-  const [waitlistState, setWaitlistState] = useState<any>(null);
-  const [checkingWaitlist, setCheckingWaitlist] = useState(false);
+  const [accessState, setAccessState] = useState<{ approved: boolean; isAdmin: boolean } | null>(null);
   const [fullName, setFullName] = useState("");
   const [exportingData, setExportingData] = useState(false);
 
@@ -115,7 +113,7 @@ export default function DashboardPage() {
     minutes: 0,
   });
 
-  // 1. Authenticate user + verify waitlist gate
+  // 1. Authenticate user + verify email
   useEffect(() => {
     let cancelled = false;
     async function init() {
@@ -139,11 +137,7 @@ export default function DashboardPage() {
               );
               return;
             }
-            if (!wData.onboardingCompleted && !wData.isAdmin) {
-              router.replace("/onboarding");
-              return;
-            }
-            setWaitlistState(wData);
+            setAccessState(wData);
           }
         } catch {}
 
@@ -242,45 +236,10 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    if (user && (waitlistState?.approved || waitlistState?.isAdmin)) {
+    if (user && (accessState?.approved || accessState?.isAdmin)) {
       loadDashboardTelemetry();
     }
-  }, [user, waitlistState?.approved, waitlistState?.isAdmin, loadDashboardTelemetry]);
-
-  // 2b. Poll waitlist status if currently on waitlist
-  useEffect(() => {
-    if (!waitlistState || waitlistState.approved || waitlistState.isAdmin) return;
-    let cancelled = false;
-    const poll = async () => {
-      try {
-        const res = await fetch("/api/waitlist/status", { cache: "no-store" });
-        if (!res.ok) return;
-        const st = await res.json();
-        if (cancelled) return;
-        if (st.approved || st.isAdmin) {
-          if (
-            typeof window !== "undefined" &&
-            "Notification" in window &&
-            Notification.permission === "granted"
-          ) {
-            try {
-              new Notification("Welcome to Palama Co-Worker", {
-                body: "Your waitlist spot has been approved! Your account is now unlocked.",
-              });
-            } catch {}
-          }
-          setWaitlistState(st);
-        } else {
-          setWaitlistState(st);
-        }
-      } catch {}
-    };
-    const interval = setInterval(poll, 20_000);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, [waitlistState]);
+  }, [user, accessState?.approved, accessState?.isAdmin, loadDashboardTelemetry]);
 
   // 3. Weekly Reset Countdown (Every Monday 00:00 UTC)
   useEffect(() => {
@@ -322,7 +281,7 @@ export default function DashboardPage() {
     }
   };
 
-  // Sign out (used in waitlist gate header)
+  // Sign out
   const handleLogout = async () => {
     try {
       await supabase.auth.signOut();
@@ -367,316 +326,15 @@ export default function DashboardPage() {
     );
   }
 
-  // Tamper-proof Waitlist Gate (also enforced server-side on every API route)
-  if (!waitlistState || (!waitlistState.approved && !waitlistState.isAdmin)) {
-    const isRejected = waitlistState?.status === "rejected";
-    const profile = waitlistState?.profile;
+  if (!accessState?.approved) {
     return (
-      <div
-        style={{
-          minHeight: "100vh",
-          width: "100%",
-          background: "radial-gradient(ellipse 70% 50% at 20% 0%, rgba(255,255,255,0.045) 0%, #000000 65%)",
-          color: "#ffffff",
-          display: "flex",
-          flexDirection: "column",
-          fontFamily: "var(--font-geist-sans), 'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
-        }}
-      >
-        <style>{`
-          .pw-gate-grid {
-            display: grid;
-            grid-template-columns: 1.15fr 0.85fr;
-            gap: 64px;
-            align-items: center;
-            width: 100%;
-            max-width: 1040px;
-            margin: auto;
-            padding: 48px 32px 72px;
-          }
-          @media (max-width: 860px) {
-            .pw-gate-grid {
-              grid-template-columns: 1fr;
-              gap: 36px;
-              padding: 36px 20px 56px;
-            }
-          }
-          .pw-pulse {
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background: #fff;
-            display: inline-block;
-            box-shadow: 0 0 0 0 rgba(255,255,255,0.5);
-            animation: pw-pulse-ring 2.2s infinite;
-          }
-          @keyframes pw-pulse-ring {
-            0% { box-shadow: 0 0 0 0 rgba(255,255,255,0.45); opacity: 1; }
-            70% { box-shadow: 0 0 0 7px rgba(255,255,255,0); opacity: 0.65; }
-            100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); opacity: 1; }
-          }
-        `}</style>
-
-        <header
-          style={{
-            height: 68,
-            padding: "0 28px",
-            borderBottom: "1px solid rgba(255,255,255,0.08)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <Link
-            href="/"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 10,
-              color: "#fff",
-              textDecoration: "none",
-              fontWeight: 600,
-              fontSize: "0.95rem",
-              letterSpacing: "0.04em",
-            }}
-          >
-            <img src="/logo.png" alt="Palama" width={22} height={22} style={{ objectFit: "contain" }} />
-            <span>PALAMA</span>
-          </Link>
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 7,
-              background: "transparent",
-              border: "1px solid rgba(255,255,255,0.14)",
-              color: "#d4d4d8",
-              borderRadius: 9999,
-              padding: "7px 14px",
-              fontSize: "0.82rem",
-              fontWeight: 500,
-              cursor: "pointer",
-            }}
-          >
-            <LogOut size={13} />
-            <span>Sign out</span>
-          </button>
-        </header>
-
-        <main className="pw-gate-grid">
-          <div>
-            <div
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 9,
-                fontSize: "0.72rem",
-                fontWeight: 600,
-                letterSpacing: "0.15em",
-                textTransform: "uppercase",
-                color: "#71717a",
-                marginBottom: 18,
-              }}
-            >
-              {!isRejected && <span className="pw-pulse" />}
-              <span>{isRejected ? "Early Access Update" : "Early Access Queue"}</span>
-            </div>
-
-            <h1
-              style={{
-                fontSize: "clamp(2.3rem, 4.6vw, 3.6rem)",
-                fontWeight: 600,
-                lineHeight: 1.04,
-                letterSpacing: "-0.045em",
-                color: "#ffffff",
-                margin: "0 0 18px",
-              }}
-            >
-              {isRejected ? (
-                <>Not selected<br />for this wave.</>
-              ) : (
-                <>You&apos;re in the<br />waitlist.</>
-              )}
-            </h1>
-
-            <p
-              style={{
-                fontSize: "1rem",
-                lineHeight: 1.65,
-                color: "#a1a1aa",
-                maxWidth: 460,
-                margin: "0 0 32px",
-              }}
-            >
-              {isRejected
-                ? "Your application is currently closed for this cohort. Thank you for your interest in Palama Co-Worker."
-                : "We admit seats in deliberate waves to preserve execution speed and reliability. Keep Palama Desktop installed, and your computer will notify you the moment access unlocks."}
-            </p>
-
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
-              <button
-                type="button"
-                disabled={checkingWaitlist}
-                onClick={async () => {
-                  setCheckingWaitlist(true);
-                  try {
-                    const r = await fetch("/api/waitlist/status", { cache: "no-store" });
-                    if (r.ok) setWaitlistState(await r.json());
-                  } finally {
-                    setCheckingWaitlist(false);
-                  }
-                }}
-                style={{
-                  padding: "12px 24px",
-                  borderRadius: 9999,
-                  border: "none",
-                  background: "#ffffff",
-                  color: "#09090b",
-                  fontWeight: 600,
-                  fontSize: "0.9rem",
-                  cursor: "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 8,
-                }}
-              >
-                <RefreshCw size={14} className={checkingWaitlist ? "animate-spin" : ""} />
-                <span>{checkingWaitlist ? "Checking..." : "Refresh status"}</span>
-              </button>
-
-              <Link
-                href="/download"
-                style={{
-                  padding: "12px 22px",
-                  borderRadius: 9999,
-                  border: "1px solid rgba(255,255,255,0.16)",
-                  background: "transparent",
-                  color: "#ffffff",
-                  fontWeight: 500,
-                  fontSize: "0.9rem",
-                  textDecoration: "none",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 8,
-                }}
-              >
-                <Download size={14} />
-                <span>Download desktop app</span>
-              </Link>
-            </div>
-          </div>
-
-          <div
-            style={{
-              background: "rgba(255,255,255,0.02)",
-              border: "1px solid rgba(255,255,255,0.1)",
-              borderRadius: 18,
-              padding: "28px 26px",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                paddingBottom: 18,
-                borderBottom: "1px solid rgba(255,255,255,0.08)",
-                marginBottom: 18,
-              }}
-            >
-              <span
-                style={{
-                  fontSize: "0.72rem",
-                  fontWeight: 600,
-                  letterSpacing: "0.14em",
-                  textTransform: "uppercase",
-                  color: "#71717a",
-                }}
-              >
-                Applicant Dossier
-              </span>
-              <span
-                style={{
-                  fontSize: "0.76rem",
-                  fontWeight: 600,
-                  color: isRejected ? "#a1a1aa" : "#ffffff",
-                  padding: "4px 10px",
-                  borderRadius: 9999,
-                  border: "1px solid rgba(255,255,255,0.16)",
-                  background: "rgba(255,255,255,0.04)",
-                }}
-              >
-                {isRejected ? "Closed" : "Reserved"}
-              </span>
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column" }}>
-              {[
-                { label: "Account", value: user?.email || "-" },
-                ...(profile?.full_name ? [{ label: "Name", value: profile.full_name }] : []),
-                ...(profile?.role
-                  ? [
-                      {
-                        label: "Discipline",
-                        value:
-                          profile.role === "other" && profile.role_other
-                            ? profile.role_other
-                            : profile.role,
-                      },
-                    ]
-                  : []),
-                ...(profile?.usage_type
-                  ? [
-                      {
-                        label: "Workspace",
-                        value:
-                          profile.usage_type === "team"
-                            ? `Team (${profile.team_size || "2+"} seats)`
-                            : "Individual",
-                      },
-                    ]
-                  : []),
-                {
-                  label: "Access State",
-                  value: isRejected ? "Not Approved" : "In Review",
-                },
-              ].map((item, idx, arr) => (
-                <div
-                  key={item.label}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 16,
-                    padding: "13px 0",
-                    borderBottom: idx < arr.length - 1 ? "1px solid rgba(255,255,255,0.06)" : "none",
-                    fontSize: "0.86rem",
-                  }}
-                >
-                  <span style={{ color: "#71717a" }}>{item.label}</span>
-                  <span
-                    style={{
-                      color: "#f4f4f5",
-                      fontWeight: 500,
-                      textTransform: item.label === "Discipline" ? "capitalize" : "none",
-                      textAlign: "right",
-                      wordBreak: "break-all",
-                    }}
-                  >
-                    {item.value}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </main>
-      </div>
+      <main className="min-h-screen grid place-content-center gap-4 text-center">
+        <p>We could not verify your account. Please check your connection.</p>
+        <button onClick={() => window.location.reload()}>Try again</button>
+        <button onClick={handleLogout}>Sign out</button>
+      </main>
     );
   }
-
   // Usage Limit Calculations (Strict Percentage Only - Zero Token Mention)
   const limit = analytics?.limit;
   const usedPct = limit && limit.used_percent !== null ? limit.used_percent : null;
@@ -758,7 +416,7 @@ export default function DashboardPage() {
       user={user}
       displayName={fullName}
       onDisplayNameChange={setFullName}
-      isAdmin={!!waitlistState?.isAdmin}
+      isAdmin={!!accessState?.isAdmin}
       onExportData={handleExportData}
       exporting={exportingData}
     >
@@ -902,7 +560,7 @@ export default function DashboardPage() {
                 Account Access
               </div>
               <div style={{ fontSize: "0.74rem", color: "#71717a" }}>
-                {waitlistState?.isAdmin ? "Admin workspace unlocked" : "Early access approved"}
+                {accessState?.isAdmin ? "Admin workspace unlocked" : "Account verified"}
               </div>
             </div>
           </div>

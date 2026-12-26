@@ -29,7 +29,7 @@ export async function GET(request: Request) {
       try {
         const { data: { user }, error } = await supabase.auth.getUser(bearer)
         if (!error && user) {
-          const state = await getWaitlistStateForUser(user, supabase)
+          const state = getWaitlistStateForUser(user)
           return noStoreJson(state)
         }
       } catch {}
@@ -41,7 +41,7 @@ export async function GET(request: Request) {
       try {
         const { data: { user }, error } = await supabase.auth.getUser()
         if (!error && user) {
-          const state = await getWaitlistStateForUser(user, supabase)
+          const state = getWaitlistStateForUser(user)
           return noStoreJson(state)
         }
       } catch {}

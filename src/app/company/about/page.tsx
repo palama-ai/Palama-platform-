@@ -294,7 +294,7 @@ export default function AboutPalamaPage() {
             <div className="ab-kicker">Palama</div>
             <h2 className="ab-h2" style={{ fontSize: "1.55rem" }}>Where the work gets shipped.</h2>
             <p className="ab-p" style={{ marginBottom: 0 }}>
-              Across Palama Co-Worker and Palama Browser, those capabilities reach individuals, developers, and teams directly on Windows — with macOS Co-Worker development underway via our waitlist.
+              Across Palama Co-Worker and Palama Browser, those capabilities reach individuals, developers, and teams directly on Windows — with macOS Co-Worker development underway.
             </p>
           </div>
         </section>

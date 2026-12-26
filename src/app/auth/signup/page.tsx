@@ -34,8 +34,6 @@ function SignupPageContent() {
   const supabase = createClient();
 
   const nextPath = safeNext(searchParams.get("next"));
-  const onboardingNext =
-    nextPath !== "/dashboard" ? `/onboarding?next=${encodeURIComponent(nextPath)}` : "/onboarding";
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,7 +52,7 @@ function SignupPageContent() {
           data: {
             full_name: name.trim(),
           },
-          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(onboardingNext)}`,
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
         },
       });
 
@@ -70,7 +68,7 @@ function SignupPageContent() {
             (signupData?.user as { confirmed_at?: string } | undefined)?.confirmed_at)
       );
       if (confirmedNow) {
-        router.push(onboardingNext);
+        router.push(nextPath);
         router.refresh();
         return;
       }

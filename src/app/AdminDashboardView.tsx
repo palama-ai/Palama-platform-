@@ -1,18 +1,13 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
-  CheckCircle2,
-  Clock,
   Cpu,
   RefreshCcw,
   Search,
   ShieldCheck,
-  UserCheck,
   Users,
-  UserX,
 } from "lucide-react";
 
 interface ModelItem {
@@ -23,22 +18,6 @@ interface ModelItem {
   context_window?: number;
   cost_tier?: string;
   available?: boolean;
-}
-
-interface WaitlistApplicant {
-  user_id: string;
-  email: string;
-  full_name?: string | null;
-  phone?: string;
-  role?: string;
-  role_other?: string | null;
-  usage_type?: "solo" | "team";
-  team_size?: string | null;
-  use_case?: string | null;
-  onboarding_completed?: boolean;
-  email_confirmed?: boolean;
-  status: "pending" | "approved" | "rejected";
-  created_at?: string;
 }
 
 interface AdminStats {
@@ -56,20 +35,6 @@ export default function AdminDashboardView() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedProvider, setSelectedProvider] = useState<string>("all");
   const [isLoadingModels, setIsLoadingModels] = useState(true);
-
-  const [notification, setNotification] = useState<string | null>(null);
-  const [waitlistRows, setWaitlistRows] = useState<WaitlistApplicant[]>([]);
-  const [waitlistFilter, setWaitlistFilter] = useState<
-    "pending" | "approved" | "rejected" | "all"
-  >("pending");
-  const [waitlistSearch, setWaitlistSearch] = useState("");
-  const [loadingWaitlist, setLoadingWaitlist] = useState(true);
-  const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
-
-  const showNotification = (msg: string) => {
-    setNotification(msg);
-    setTimeout(() => setNotification(null), 4000);
-  };
 
   const fetchMetrics = useCallback(async () => {
     setLoadingStats(true);
@@ -106,73 +71,14 @@ export default function AdminDashboardView() {
     }
   }, []);
 
-  const fetchWaitlist = useCallback(async () => {
-    setLoadingWaitlist(true);
-    try {
-      const res = await fetch("/api/admin/waitlist", { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setWaitlistRows(Array.isArray(data.applicants) ? data.applicants : []);
-      }
-    } catch (e) {
-      console.error("Failed to fetch waitlist:", e);
-    } finally {
-      setLoadingWaitlist(false);
-    }
-  }, []);
-
   const refreshAll = () => {
     fetchMetrics();
     fetchModels();
-    fetchWaitlist();
   };
 
   useEffect(() => {
     refreshAll();
-  }, [fetchMetrics, fetchModels, fetchWaitlist]);
-
-  const handleWaitlistAction = async (
-    userId: string,
-    action: "approve" | "pending" | "reject"
-  ) => {
-    setUpdatingUserId(userId);
-    try {
-      const res = await fetch("/api/admin/waitlist", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId, action }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) {
-        setWaitlistRows((prev) =>
-          prev.map((row) =>
-            row.user_id === userId ? { ...row, status: data.status } : row
-          )
-        );
-        showNotification(`Applicant updated to "${data.status}".`);
-      } else {
-        showNotification(data.error || "Failed to update waitlist status.");
-      }
-    } finally {
-      setUpdatingUserId(null);
-    }
-  };
-
-  const pendingCount = waitlistRows.filter((r) => r.status === "pending").length;
-  const approvedCount = waitlistRows.filter((r) => r.status === "approved").length;
-  const rejectedCount = waitlistRows.filter((r) => r.status === "rejected").length;
-
-  const filteredWaitlist = waitlistRows.filter((row) => {
-    if (waitlistFilter !== "all" && row.status !== waitlistFilter) return false;
-    const q = waitlistSearch.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      (row.email || "").toLowerCase().includes(q) ||
-      (row.full_name || "").toLowerCase().includes(q) ||
-      (row.phone || "").toLowerCase().includes(q) ||
-      (row.role || "").toLowerCase().includes(q)
-    );
-  });
+  }, [fetchMetrics, fetchModels]);
 
   const filteredModels = models.filter((model) => {
     const q = searchQuery.toLowerCase();
@@ -192,7 +98,7 @@ export default function AdminDashboardView() {
     );
   });
 
-  const isRefreshing = loadingStats || isLoadingModels || loadingWaitlist;
+  const isRefreshing = loadingStats || isLoadingModels;
 
   return (
     <div
@@ -211,7 +117,7 @@ export default function AdminDashboardView() {
       <style>{`
         .pa-stats {
           display: grid;
-          grid-template-columns: repeat(4, minmax(0, 1fr));
+          grid-template-columns: repeat(3, minmax(0, 1fr));
           gap: 14px;
           margin-bottom: 26px;
         }
@@ -315,36 +221,6 @@ export default function AdminDashboardView() {
         }
       `}</style>
 
-      {/* Monochrome Toast */}
-      <AnimatePresence>
-        {notification && (
-          <motion.div
-            initial={{ opacity: 0, y: -14 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -14 }}
-            style={{
-              position: "fixed",
-              top: 24,
-              right: 24,
-              zIndex: 9999,
-              background: "#ffffff",
-              color: "#09090b",
-              padding: "11px 18px",
-              borderRadius: 9999,
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              fontSize: "0.84rem",
-              fontWeight: 600,
-              boxShadow: "0 14px 40px rgba(0,0,0,0.6)",
-            }}
-          >
-            <CheckCircle2 size={15} />
-            <span>{notification}</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       {/* Page Header */}
       <div
         style={{
@@ -385,7 +261,7 @@ export default function AdminDashboardView() {
             Admin Console
           </h1>
           <p style={{ margin: 0, fontSize: "0.88rem", color: "#8b8b93" }}>
-            Verified platform telemetry, waitlist access control, and active model routing catalog.
+            Verified platform telemetry and active model routing catalog.
           </p>
         </div>
 
@@ -413,7 +289,6 @@ export default function AdminDashboardView() {
         </button>
       </div>
 
-      {/* 4 Verified Real Metric Cards */}
       <div className="pa-stats">
         <div className="pa-card accent">
           <div
@@ -433,29 +308,6 @@ export default function AdminDashboardView() {
           </div>
           <div style={{ fontSize: "0.76rem", color: "#71717a" }}>
             Accounts in Supabase Auth
-          </div>
-        </div>
-
-        <div className="pa-card">
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              fontSize: "0.78rem",
-              color: "#8b8b93",
-            }}
-          >
-            <span>Waitlist Queue</span>
-            <Clock size={14} />
-          </div>
-          <div style={{ fontSize: "1.85rem", fontWeight: 600, letterSpacing: "-0.04em", color: "#ffffff" }}>
-            {loadingWaitlist ? "..." : pendingCount}
-          </div>
-          <div style={{ fontSize: "0.76rem", color: "#71717a" }}>
-            {loadingWaitlist
-              ? "Loading applicant queue..."
-              : `${approvedCount} approved · ${rejectedCount} closed`}
           </div>
         </div>
 
@@ -507,284 +359,6 @@ export default function AdminDashboardView() {
       </div>
 
       <a href="/admin/safety" style={{ display: "inline-block", padding: "12px 0", color: "#98bbff" }}>Safety review and appeals →</a>
-      {/* Waitlist & Access Approvals Queue */}
-      <section className="pa-panel">
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: 14,
-            marginBottom: 18,
-          }}
-        >
-          <div>
-            <h2 style={{ fontSize: "1.06rem", fontWeight: 600, margin: "0 0 4px", color: "#ffffff" }}>
-              Waitlist &amp; Access Queue
-            </h2>
-            <p style={{ margin: 0, fontSize: "0.82rem", color: "#71717a" }}>
-              Verify applicant profiles, phone numbers, and team setups before granting workspace access.
-            </p>
-          </div>
-
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", fontSize: "0.76rem" }}>
-            <span
-              style={{
-                padding: "4px 11px",
-                borderRadius: 9999,
-                border: "1px solid rgba(255,255,255,0.16)",
-                color: "#e4e4e7",
-                background: "rgba(255,255,255,0.04)",
-              }}
-            >
-              Pending: {pendingCount}
-            </span>
-            <span
-              style={{
-                padding: "4px 11px",
-                borderRadius: 9999,
-                border: "1px solid rgba(255,255,255,0.28)",
-                color: "#ffffff",
-                background: "rgba(255,255,255,0.1)",
-              }}
-            >
-              Approved: {approvedCount}
-            </span>
-          </div>
-        </div>
-
-        <div style={{ display: "flex", gap: 12, marginBottom: 16, flexWrap: "wrap", alignItems: "center" }}>
-          <div style={{ position: "relative", flex: 1, minWidth: 240 }}>
-            <Search
-              size={14}
-              style={{
-                position: "absolute",
-                left: 14,
-                top: "50%",
-                transform: "translateY(-50%)",
-                color: "#71717a",
-              }}
-            />
-            <input
-              type="text"
-              className="pa-input"
-              placeholder="Search email, name, phone, or discipline..."
-              value={waitlistSearch}
-              onChange={(e) => setWaitlistSearch(e.target.value)}
-            />
-          </div>
-
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {(["pending", "approved", "rejected", "all"] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                className={`pa-tab ${waitlistFilter === tab ? "active" : ""}`}
-                onClick={() => setWaitlistFilter(tab)}
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="pa-table-wrap">
-          {loadingWaitlist ? (
-            <div style={{ padding: 32, textAlign: "center", color: "#71717a", fontSize: "0.85rem" }}>
-              Loading waitlist applicants...
-            </div>
-          ) : filteredWaitlist.length === 0 ? (
-            <div style={{ padding: 32, textAlign: "center", color: "#71717a", fontSize: "0.85rem" }}>
-              No applicants match this filter.
-            </div>
-          ) : (
-            <div className="pa-table-scroll">
-              <table className="pa-table">
-                <thead>
-                  <tr>
-                    <th>Applicant</th>
-                    <th>Phone</th>
-                    <th>Discipline</th>
-                    <th>Workspace</th>
-                    <th>Verified</th>
-                    <th>Status</th>
-                    <th style={{ textAlign: "right" }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredWaitlist.map((row) => (
-                    <tr key={row.user_id}>
-                      <td>
-                        <div style={{ fontWeight: 600, color: "#ffffff" }}>
-                          {row.full_name || "-"}
-                        </div>
-                        <div style={{ fontSize: "0.75rem", color: "#71717a" }}>
-                          {row.email}
-                        </div>
-                        {row.use_case && (
-                          <div
-                            style={{
-                              fontSize: "0.73rem",
-                              color: "#a1a1aa",
-                              marginTop: 4,
-                              maxWidth: 260,
-                            }}
-                          >
-                            &ldquo;{row.use_case}&rdquo;
-                          </div>
-                        )}
-                      </td>
-                      <td
-                        style={{
-                          color: "#d4d4d8",
-                          fontFamily: "var(--font-geist-mono), monospace",
-                          fontSize: "0.78rem",
-                        }}
-                      >
-                        {row.phone || "-"}
-                      </td>
-                      <td style={{ color: "#d4d4d8", textTransform: "capitalize" }}>
-                        {row.role === "other" && row.role_other
-                          ? row.role_other
-                          : row.role || "Pending setup"}
-                      </td>
-                      <td style={{ color: "#a1a1aa" }}>
-                        {row.usage_type === "team"
-                          ? `Team (${row.team_size || "2+"})`
-                          : "Solo"}
-                      </td>
-                      <td>
-                        <span
-                          style={{
-                            display: "inline-block",
-                            fontSize: "0.72rem",
-                            padding: "3px 9px",
-                            borderRadius: 9999,
-                            border: row.email_confirmed
-                              ? "1px solid rgba(255,255,255,0.28)"
-                              : "1px solid rgba(255,255,255,0.1)",
-                            background: row.email_confirmed
-                              ? "rgba(255,255,255,0.09)"
-                              : "transparent",
-                            color: row.email_confirmed ? "#ffffff" : "#71717a",
-                          }}
-                        >
-                          {row.email_confirmed ? "Verified" : "Unverified"}
-                        </span>
-                      </td>
-                      <td>
-                        <span
-                          style={{
-                            display: "inline-block",
-                            fontSize: "0.72rem",
-                            padding: "3px 9px",
-                            borderRadius: 9999,
-                            textTransform: "capitalize",
-                            border:
-                              row.status === "approved"
-                                ? "1px solid rgba(255,255,255,0.34)"
-                                : row.status === "rejected"
-                                  ? "1px solid rgba(248,113,113,0.3)"
-                                  : "1px solid rgba(255,255,255,0.14)",
-                            background:
-                              row.status === "approved"
-                                ? "rgba(255,255,255,0.12)"
-                                : row.status === "rejected"
-                                  ? "rgba(248,113,113,0.08)"
-                                  : "rgba(255,255,255,0.04)",
-                            color:
-                              row.status === "approved"
-                                ? "#ffffff"
-                                : row.status === "rejected"
-                                  ? "#fca5a5"
-                                  : "#d4d4d8",
-                          }}
-                        >
-                          {row.status}
-                        </span>
-                      </td>
-                      <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                        <div style={{ display: "inline-flex", gap: 6 }}>
-                          {row.status !== "approved" && (
-                            <button
-                              type="button"
-                              disabled={updatingUserId === row.user_id}
-                              onClick={() => handleWaitlistAction(row.user_id, "approve")}
-                              style={{
-                                height: 30,
-                                padding: "0 12px",
-                                borderRadius: 9999,
-                                border: "none",
-                                background: "#ffffff",
-                                color: "#09090b",
-                                fontSize: "0.74rem",
-                                fontWeight: 600,
-                                cursor: "pointer",
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: 5,
-                              }}
-                            >
-                              <UserCheck size={12} />
-                              <span>Approve</span>
-                            </button>
-                          )}
-                          {row.status === "approved" && (
-                            <button
-                              type="button"
-                              disabled={updatingUserId === row.user_id}
-                              onClick={() => handleWaitlistAction(row.user_id, "pending")}
-                              style={{
-                                height: 30,
-                                padding: "0 12px",
-                                borderRadius: 9999,
-                                border: "1px solid rgba(255,255,255,0.16)",
-                                background: "transparent",
-                                color: "#e4e4e7",
-                                fontSize: "0.74rem",
-                                fontWeight: 500,
-                                cursor: "pointer",
-                              }}
-                            >
-                              Move to Waitlist
-                            </button>
-                          )}
-                          {row.status !== "rejected" && (
-                            <button
-                              type="button"
-                              disabled={updatingUserId === row.user_id}
-                              onClick={() => handleWaitlistAction(row.user_id, "reject")}
-                              style={{
-                                height: 30,
-                                padding: "0 12px",
-                                borderRadius: 9999,
-                                border: "1px solid rgba(248,113,113,0.28)",
-                                background: "rgba(248,113,113,0.08)",
-                                color: "#fca5a5",
-                                fontSize: "0.74rem",
-                                fontWeight: 500,
-                                cursor: "pointer",
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: 5,
-                              }}
-                            >
-                              <UserX size={12} />
-                              <span>Reject</span>
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </section>
-
       {/* Live Models Catalog (Read-only verified inventory) */}
       <section className="pa-panel">
         <div

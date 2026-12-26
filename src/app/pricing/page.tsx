@@ -1,5 +1,6 @@
 import PricingClient from "./PricingClient";
 import { PLANS } from "@/lib/plans";
+import { NEW_PAID_SUBSCRIPTIONS_PAUSED } from "@/lib/subscription-pause";
 import { sitePageMetadata } from "@/lib/site-metadata";
 
 export const metadata = sitePageMetadata({
@@ -28,7 +29,7 @@ export default function PricingPage() {
       amount_usd: pricing.amountUSD,
       period_label: pricing.periodLabel,
       note: pricing.note || null,
-      available: true,
+      available: !plan.isPaid || !NEW_PAID_SUBSCRIPTIONS_PAUSED,
     })),
   }));
 
