@@ -1,6 +1,6 @@
 "use client";
 import { motion } from "framer-motion";
-import { Navigation } from "@/app/components/ui/Navigation";
+import Link from "next/link";
 import { Features } from "@/app/components/ui/features-2";
 import { BentoItem } from "@/app/components/ui/cybernetic-bento-grid";
 export default function Page() {
@@ -27,7 +27,7 @@ export default function Page() {
             initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.12 }}
             style={{ fontSize: "var(--text-xl)", color: "#a1a1aa", margin: "24px 0 48px", maxWidth: 600, lineHeight: 1.7 }}
           >
-            Connect with other builders and share your agent architectures.
+          Learn how to describe a desktop automation problem so another developer can reproduce it.
           </motion.p>
         </div>
       </section>
@@ -37,26 +37,26 @@ export default function Page() {
         <div className="page-container">
           <div className="r-grid-2" style={{ marginBottom: 24 }}>
             <BentoItem>
-              <h3 style={{ fontSize: "1.1rem", fontWeight: 500, marginBottom: 12 }}>What is Developer Forum?</h3>
-              <p style={{ color: "#888", lineHeight: 1.6, fontSize: "0.9rem" }}>Connect with other builders and share your agent architectures.</p>
+              <h3 style={{ fontSize: "1.1rem", fontWeight: 500, marginBottom: 12 }}>Reproduce a failure</h3>
+              <p style={{ color: "#888", lineHeight: 1.6, fontSize: "0.9rem" }}>Start with one action that fails consistently in a clean workspace.</p>
             </BentoItem>
             <BentoItem>
-              <h3 style={{ fontSize: "1.1rem", fontWeight: 500, marginBottom: 12 }}>Enterprise Ready</h3>
-              <p style={{ color: "#888", lineHeight: 1.6, fontSize: "0.9rem" }}>Built for scale with SOC 2 compliance, dedicated infrastructure, and 99.9% uptime SLAs.</p>
+              <h3 style={{ fontSize: "1.1rem", fontWeight: 500, marginBottom: 12 }}>Share a working example</h3>
+              <p style={{ color: "#888", lineHeight: 1.6, fontSize: "0.9rem" }}>Show a sample input, the instruction you gave and the result you verified.</p>
             </BentoItem>
           </div>
           <div className="r-grid-3">
             <BentoItem>
-              <h3 style={{ fontSize: "1rem", fontWeight: 500, marginBottom: 8 }}>Reliable</h3>
-              <p style={{ color: "#666", lineHeight: 1.5, fontSize: "0.85rem" }}>Enterprise-grade infrastructure with redundant failover.</p>
+              <h3 style={{ fontSize: "1rem", fontWeight: 500, marginBottom: 8 }}>Environment</h3>
+              <p style={{ color: "#666", lineHeight: 1.5, fontSize: "0.85rem" }}>Include the app version and display settings.</p>
             </BentoItem>
             <BentoItem>
-              <h3 style={{ fontSize: "1rem", fontWeight: 500, marginBottom: 8 }}>Documented</h3>
-              <p style={{ color: "#666", lineHeight: 1.5, fontSize: "0.85rem" }}>Comprehensive API docs, guides, and integration examples.</p>
+              <h3 style={{ fontSize: "1rem", fontWeight: 500, marginBottom: 8 }}>Steps</h3>
+              <p style={{ color: "#666", lineHeight: 1.5, fontSize: "0.85rem" }}>List what happened before the first wrong action.</p>
             </BentoItem>
             <BentoItem>
-              <h3 style={{ fontSize: "1rem", fontWeight: 500, marginBottom: 8 }}>Secure</h3>
-              <p style={{ color: "#666", lineHeight: 1.5, fontSize: "0.85rem" }}>Encrypted at rest and in transit. Private and SOC 2 certified.</p>
+              <h3 style={{ fontSize: "1rem", fontWeight: 500, marginBottom: 8 }}>Privacy</h3>
+              <p style={{ color: "#666", lineHeight: 1.5, fontSize: "0.85rem" }}>Use fictional records and remove private details.</p>
             </BentoItem>
           </div>
         </div>
@@ -68,107 +68,102 @@ export default function Page() {
     <div style={{ maxWidth: 800, margin: "0 auto", padding: "60px 24px", color: "#a1a1aa", fontSize: "1.1rem", lineHeight: 1.8 }}>
 
       {/* Introduction */}
-      <h2 style={{ color: "#fff", fontSize: "2rem", marginBottom: 24, marginTop: 48, fontWeight: 600, letterSpacing: "-0.02em" }}>Introduction to Developer Forum</h2>
-      <p style={{ marginBottom: 24 }}>The integration of non-blocking I/O operations ensures that the core event loop of Developer Forum remains highly responsive. Extensive benchmarking reveals that Developer Forum maintains deterministic execution times even when scaling horizontally to thousands of instances. Developers can leverage the extensible API of Developer Forum to seamlessly embed its capabilities into legacy systems. By isolating context streams in memory, Developer Forum guarantees sub-millisecond latency even under extreme load. Security is not an afterthought; Developer Forum encrypts all state transitions using AES-256-GCM at the hardware level. We evaluated Developer Forum against existing industry standards and observed a 300% improvement in throughput. </p>
-      <p style={{ marginBottom: 24 }}>We evaluated Developer Forum against existing industry standards and observed a 300% improvement in throughput. We evaluated Developer Forum against existing industry standards and observed a 300% improvement in throughput. Extensive benchmarking reveals that Developer Forum maintains deterministic execution times even when scaling horizontally to thousands of instances. The architecture of Developer Forum fundamentally redefines how we approach developer tool by distributing workloads across a decentralized compute grid. By isolating context streams in memory, Developer Forum guarantees sub-millisecond latency even under extreme load. </p>
+      <h2 style={{ color: "#fff", fontSize: "2rem", marginBottom: 24, marginTop: 48, fontWeight: 600, letterSpacing: "-0.02em" }}>How do I debug an AI agent that clicks the wrong button?</h2>
+      <p style={{ marginBottom: 24 }}>Replay the last successful step and check which window had focus immediately before the click. Compare the target at the original display scale with the same screen at 100% zoom to isolate a coordinate mismatch.</p>
+      <p style={{ marginBottom: 24 }}>For example, a file picker can steal focus from a spreadsheet. If the agent keeps typing into the picker, record when it appeared and which field received the text.</p>
 
       {/* Deep Dive 1 */}
       <div style={{ background: "#111", borderLeft: "4px solid #fff", padding: "24px 32px", margin: "40px 0", borderRadius: "0 8px 8px 0" }}>
-        <h4 style={{ color: "#fff", margin: "0 0 12px 0", fontSize: "1.2rem", fontWeight: 500 }}>Key Architectural Insight</h4>
+        <h4 style={{ color: "#fff", margin: "0 0 12px 0", fontSize: "1.2rem", fontWeight: 500 }}>A useful first question</h4>
         <p style={{ margin: 0, fontSize: "0.95rem" }}>
-          "The true breakthrough of Developer Forum isn't just its raw processing power, but its ability to autonomously determine the optimal routing path for any given tensor calculation. It doesn't just compute; it reasons about *how* to compute."
+          Did the agent choose the wrong control, or did the interface change between observation and action?
         </p>
       </div>
 
-      <h2 style={{ color: "#fff", fontSize: "2rem", marginBottom: 24, marginTop: 64, fontWeight: 600, letterSpacing: "-0.02em" }}>Core Capabilities & Mechanics</h2>
-      <p style={{ marginBottom: 24 }}>We evaluated Developer Forum against existing industry standards and observed a 300% improvement in throughput. Our proprietary tensor routing algorithm ensures that Developer Forum minimizes cross-node communication overhead. By isolating context streams in memory, Developer Forum guarantees sub-millisecond latency even under extreme load. The integration of non-blocking I/O operations ensures that the core event loop of Developer Forum remains highly responsive. We evaluated Developer Forum against existing industry standards and observed a 300% improvement in throughput. With native support for edge deployments, Developer Forum pushes computation closer to the data source, slashing bandwidth costs. The architecture of Developer Forum fundamentally redefines how we approach developer tool by distributing workloads across a decentralized compute grid. </p>
+      <h2 style={{ color: "#fff", fontSize: "2rem", marginBottom: 24, marginTop: 64, fontWeight: 600, letterSpacing: "-0.02em" }}>How do I report a desktop automation bug?</h2>
+      <p style={{ marginBottom: 24 }}>Describe the first action that diverged from your plan and provide the shortest sequence that reproduces it. Include a small example that another person can run without your account.</p>
 
       {/* List Section */}
       <ul style={{ marginBottom: 32, paddingLeft: 24 }}>
-        <li style={{ marginBottom: 12 }}><strong>Deterministic Execution:</strong> Our proprietary tensor routing algorithm ensures that Developer Forum minimizes cross-node communication overhead. Our proprietary tensor routing algorithm ensures that Developer Forum minimizes cross-node communication overhead. </li>
-        <li style={{ marginBottom: 12 }}><strong>Infinite Context Window:</strong> With native support for edge deployments, Developer Forum pushes computation closer to the data source, slashing bandwidth costs. Security is not an afterthought; Developer Forum encrypts all state transitions using AES-256-GCM at the hardware level. </li>
-        <li style={{ marginBottom: 12 }}><strong>Real-time State Sync:</strong> Extensive benchmarking reveals that Developer Forum maintains deterministic execution times even when scaling horizontally to thousands of instances. By isolating context streams in memory, Developer Forum guarantees sub-millisecond latency even under extreme load. </li>
-        <li style={{ marginBottom: 12 }}><strong>Autonomous Error Recovery:</strong> We evaluated Developer Forum against existing industry standards and observed a 300% improvement in throughput. The fault-tolerance mechanisms in Developer Forum automatically reroute execution paths if a localized node failure occurs. </li>
+        <li style={{ marginBottom: 12 }}><strong>Setup</strong> — Windows version, application build and monitor layout.</li>
+        <li style={{ marginBottom: 12 }}><strong>Input</strong> — A short prompt and a sample file with fictional data.</li>
+        <li style={{ marginBottom: 12 }}><strong>Expected result</strong> — The exact change you wanted to see.</li>
+        <li style={{ marginBottom: 12 }}><strong>Observed result</strong> — The first unexpected change, including any error message.</li>
       </ul>
 
-      <p style={{ marginBottom: 24 }}>By isolating context streams in memory, Developer Forum guarantees sub-millisecond latency even under extreme load. Our proprietary tensor routing algorithm ensures that Developer Forum minimizes cross-node communication overhead. We evaluated Developer Forum against existing industry standards and observed a 300% improvement in throughput. Extensive benchmarking reveals that Developer Forum maintains deterministic execution times even when scaling horizontally to thousands of instances. Extensive benchmarking reveals that Developer Forum maintains deterministic execution times even when scaling horizontally to thousands of instances. </p>
+      <p style={{ marginBottom: 24 }}>Here is a sample report for an export that appears to succeed even though the file is missing.</p>
 
       {/* Code Block / Technical Details */}
       <div style={{ background: "#050505", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, padding: 24, margin: "48px 0", fontFamily: "monospace", fontSize: "0.9rem", color: "#4ade80", overflowX: "auto", whiteSpace: "pre-wrap" }}>
-        <div style={{ color: "#888", marginBottom: 12 }}>// Initializing Developer Forum inside a secure sandbox</div>
-        <code>
-          const session = await Palama.createSession({"{"})<br/>
-          {"  "}target: "Developer Forum",<br/>
-          {"  "}isolationLevel: "HARDWARE",<br/>
-          {"  "}maxTokens: 1000000<br/>
-          {"}"});<br/>
-          <br/>
-          const result = await session.execute(complexWorkload);<br/>
-          console.log(result.metrics);
-        </code>
+        <div style={{ color: "#888", marginBottom: 12 }}>Example bug report</div>
+        <code>{`App: Spreadsheet editor on Windows 11
+Input: Sample workbook with three rows
+Steps: File → Export → CSV → Save
+Expected: sample.csv in the output folder
+Observed: Save dialog still open, no file created`}</code>
       </div>
 
-      <h2 style={{ color: "#fff", fontSize: "2rem", marginBottom: 24, marginTop: 64, fontWeight: 600, letterSpacing: "-0.02em" }}>Security & Compliance</h2>
-      <p style={{ marginBottom: 24 }}>Security is not an afterthought; Developer Forum encrypts all state transitions using AES-256-GCM at the hardware level. Extensive benchmarking reveals that Developer Forum maintains deterministic execution times even when scaling horizontally to thousands of instances. The fault-tolerance mechanisms in Developer Forum automatically reroute execution paths if a localized node failure occurs. We evaluated Developer Forum against existing industry standards and observed a 300% improvement in throughput. The integration of non-blocking I/O operations ensures that the core event loop of Developer Forum remains highly responsive. With native support for edge deployments, Developer Forum pushes computation closer to the data source, slashing bandwidth costs. </p>
-      <p style={{ marginBottom: 24 }}>With native support for edge deployments, Developer Forum pushes computation closer to the data source, slashing bandwidth costs. Our proprietary tensor routing algorithm ensures that Developer Forum minimizes cross-node communication overhead. By isolating context streams in memory, Developer Forum guarantees sub-millisecond latency even under extreme load. Our proprietary tensor routing algorithm ensures that Developer Forum minimizes cross-node communication overhead. </p>
+      <h2 style={{ color: "#fff", fontSize: "2rem", marginBottom: 24, marginTop: 64, fontWeight: 600, letterSpacing: "-0.02em" }}>Protecting sensitive data</h2>
+      <p style={{ marginBottom: 24 }}>Crop screenshots to the affected controls. Remove names, addresses, account IDs, session links and any visible credentials.</p>
+      <p style={{ marginBottom: 24 }}>If the issue only occurs in a private workspace, describe the layout in words and recreate it with sample data.</p>
 
       {/* Table Section */}
       <div className="r-table-wrap">
         <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
           <thead>
             <tr style={{ background: "#111", borderBottom: "1px solid rgba(255,255,255,0.1)" }}>
-              <th style={{ padding: "16px 24px", color: "#fff", fontWeight: 500 }}>Metric</th>
-              <th style={{ padding: "16px 24px", color: "#fff", fontWeight: 500 }}>Developer Forum Value</th>
-              <th style={{ padding: "16px 24px", color: "#fff", fontWeight: 500 }}>Industry Std</th>
+              <th style={{ padding: "16px 24px", color: "#fff", fontWeight: 500 }}>Symptom</th>
+              <th style={{ padding: "16px 24px", color: "#fff", fontWeight: 500 }}>Check first</th>
+              <th style={{ padding: "16px 24px", color: "#fff", fontWeight: 500 }}>Try next</th>
             </tr>
           </thead>
           <tbody>
             <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
-              <td style={{ padding: "16px 24px" }}>P99 Latency</td>
-              <td style={{ padding: "16px 24px", color: "#fff" }}>&lt; 50ms</td>
-              <td style={{ padding: "16px 24px" }}>250ms</td>
+              <td style={{ padding: "16px 24px" }}>Wrong field</td>
+              <td style={{ padding: "16px 24px", color: "#fff" }}>Keyboard focus</td>
+              <td style={{ padding: "16px 24px" }}>Close floating dialogs</td>
             </tr>
             <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
-              <td style={{ padding: "16px 24px" }}>Context Retention</td>
-              <td style={{ padding: "16px 24px", color: "#fff" }}>99.99%</td>
-              <td style={{ padding: "16px 24px" }}>92.50%</td>
+              <td style={{ padding: "16px 24px" }}>Offset click</td>
+              <td style={{ padding: "16px 24px", color: "#fff" }}>Display scaling</td>
+              <td style={{ padding: "16px 24px" }}>Use one monitor</td>
             </tr>
             <tr>
-              <td style={{ padding: "16px 24px" }}>Fault Recovery</td>
-              <td style={{ padding: "16px 24px", color: "#fff" }}>Instant (0-downtime)</td>
-              <td style={{ padding: "16px 24px" }}>Manual / High Delay</td>
+              <td style={{ padding: "16px 24px" }}>Repeated step</td>
+              <td style={{ padding: "16px 24px", color: "#fff" }}>Loading indicator</td>
+              <td style={{ padding: "16px 24px" }}>Wait for a visible result</td>
             </tr>
           </tbody>
         </table>
       </div>
 
-      <h2 style={{ color: "#fff", fontSize: "2rem", marginBottom: 24, marginTop: 64, fontWeight: 600, letterSpacing: "-0.02em" }}>Deployment Strategy</h2>
-      <p style={{ marginBottom: 24 }}>By isolating context streams in memory, Developer Forum guarantees sub-millisecond latency even under extreme load. The fault-tolerance mechanisms in Developer Forum automatically reroute execution paths if a localized node failure occurs. Developers can leverage the extensible API of Developer Forum to seamlessly embed its capabilities into legacy systems. Our proprietary tensor routing algorithm ensures that Developer Forum minimizes cross-node communication overhead. The fault-tolerance mechanisms in Developer Forum automatically reroute execution paths if a localized node failure occurs. Extensive benchmarking reveals that Developer Forum maintains deterministic execution times even when scaling horizontally to thousands of instances. With native support for edge deployments, Developer Forum pushes computation closer to the data source, slashing bandwidth costs. Security is not an afterthought; Developer Forum encrypts all state transitions using AES-256-GCM at the hardware level. </p>
-      <p style={{ marginBottom: 24 }}>Security is not an afterthought; Developer Forum encrypts all state transitions using AES-256-GCM at the hardware level. The fault-tolerance mechanisms in Developer Forum automatically reroute execution paths if a localized node failure occurs. Our proprietary tensor routing algorithm ensures that Developer Forum minimizes cross-node communication overhead. With native support for edge deployments, Developer Forum pushes computation closer to the data source, slashing bandwidth costs. Extensive benchmarking reveals that Developer Forum maintains deterministic execution times even when scaling horizontally to thousands of instances. </p>
+      <h2 style={{ color: "#fff", fontSize: "2rem", marginBottom: 24, marginTop: 64, fontWeight: 600, letterSpacing: "-0.02em" }}>How do I stop an AI agent from repeating a task?</h2>
+      <p style={{ marginBottom: 24 }}>Give the agent a visible stopping condition, such as a filename appearing in the destination folder. Ask it to check that condition before retrying the action.</p>
+      <p style={{ marginBottom: 24 }}>For actions that could create duplicates, inspect the destination first. A slow confirmation screen can hide a successful submission.</p>
 
       {/* Quote */}
       <div style={{ textAlign: "center", margin: "64px 0" }}>
         <h3 style={{ fontSize: "1.5rem", color: "#fff", fontWeight: 400, fontStyle: "italic", lineHeight: 1.5, margin: "0 0 16px 0" }}>
-          "Implementing Developer Forum allowed us to scale our operations globally without hiring a single additional devops engineer."
+          Save one copy as sample.csv, check the output folder and stop if the file already exists.
         </h3>
-        <span style={{ color: "#888", fontSize: "0.9rem", textTransform: "uppercase", letterSpacing: "0.1em" }}>Lead Architect at Global FinTech</span>
+        <span style={{ color: "#888", fontSize: "0.9rem", textTransform: "uppercase", letterSpacing: "0.1em" }}>Example instruction</span>
       </div>
 
-      <h2 style={{ color: "#fff", fontSize: "2rem", marginBottom: 24, marginTop: 64, fontWeight: 600, letterSpacing: "-0.02em" }}>Future Roadmap</h2>
-      <p style={{ marginBottom: 24 }}>We evaluated Developer Forum against existing industry standards and observed a 300% improvement in throughput. Extensive benchmarking reveals that Developer Forum maintains deterministic execution times even when scaling horizontally to thousands of instances. Our proprietary tensor routing algorithm ensures that Developer Forum minimizes cross-node communication overhead. Developers can leverage the extensible API of Developer Forum to seamlessly embed its capabilities into legacy systems. Our proprietary tensor routing algorithm ensures that Developer Forum minimizes cross-node communication overhead. Extensive benchmarking reveals that Developer Forum maintains deterministic execution times even when scaling horizontally to thousands of instances. By isolating context streams in memory, Developer Forum guarantees sub-millisecond latency even under extreme load. </p>
-      <p style={{ marginBottom: 24 }}>By isolating context streams in memory, Developer Forum guarantees sub-millisecond latency even under extreme load. The architecture of Developer Forum fundamentally redefines how we approach developer tool by distributing workloads across a decentralized compute grid. By isolating context streams in memory, Developer Forum guarantees sub-millisecond latency even under extreme load. The architecture of Developer Forum fundamentally redefines how we approach developer tool by distributing workloads across a decentralized compute grid. The integration of non-blocking I/O operations ensures that the core event loop of Developer Forum remains highly responsive. With native support for edge deployments, Developer Forum pushes computation closer to the data source, slashing bandwidth costs. </p>
+      <h2 style={{ color: "#fff", fontSize: "2rem", marginBottom: 24, marginTop: 64, fontWeight: 600, letterSpacing: "-0.02em" }}>Comparing two runs</h2>
+      <p style={{ marginBottom: 24 }}>Keep the input, app version and starting window the same. Change one factor, such as browser zoom, and record whether the problem still occurs.</p>
+      <p style={{ marginBottom: 24 }}>A result like “failed twice at 125% zoom and succeeded twice at 100%” gives another developer a concrete lead.</p>
 
       <div style={{ height: 120 }}></div>
 
-      <h2 style={{ color: "#fff", fontSize: "2rem", marginBottom: 24, marginTop: 64, fontWeight: 600, letterSpacing: "-0.02em" }}>Advanced Integrations</h2>
-      <p style={{ marginBottom: 24 }}>Developers can leverage the extensible API of Developer Forum to seamlessly embed its capabilities into legacy systems. With native support for edge deployments, Developer Forum pushes computation closer to the data source, slashing bandwidth costs. Security is not an afterthought; Developer Forum encrypts all state transitions using AES-256-GCM at the hardware level. With native support for edge deployments, Developer Forum pushes computation closer to the data source, slashing bandwidth costs. The integration of non-blocking I/O operations ensures that the core event loop of Developer Forum remains highly responsive. Our proprietary tensor routing algorithm ensures that Developer Forum minimizes cross-node communication overhead. Extensive benchmarking reveals that Developer Forum maintains deterministic execution times even when scaling horizontally to thousands of instances. The architecture of Developer Forum fundamentally redefines how we approach developer tool by distributing workloads across a decentralized compute grid. </p>
-      <p style={{ marginBottom: 24 }}>The architecture of Developer Forum fundamentally redefines how we approach developer tool by distributing workloads across a decentralized compute grid. With native support for edge deployments, Developer Forum pushes computation closer to the data source, slashing bandwidth costs. The integration of non-blocking I/O operations ensures that the core event loop of Developer Forum remains highly responsive. Our proprietary tensor routing algorithm ensures that Developer Forum minimizes cross-node communication overhead. By isolating context streams in memory, Developer Forum guarantees sub-millisecond latency even under extreme load. By isolating context streams in memory, Developer Forum guarantees sub-millisecond latency even under extreme load. Developers can leverage the extensible API of Developer Forum to seamlessly embed its capabilities into legacy systems. </p>
+      <h2 style={{ color: "#fff", fontSize: "2rem", marginBottom: 24, marginTop: 64, fontWeight: 600, letterSpacing: "-0.02em" }}>Where to look for tool errors</h2>
+      <p style={{ marginBottom: 24 }}>If an action depends on a connected service, check whether that service is available and whether the account can perform the action manually.</p>
+      <p style={{ marginBottom: 24 }}>Review the <Link className="underline" href="/platform/skills">agent skills and tools</Link> involved in the failing step. Note which tool received the request and whether it returned a result.</p>
 
       <div style={{ height: 120 }}></div>
 
-      <h2 style={{ color: "#fff", fontSize: "2rem", marginBottom: 24, marginTop: 64, fontWeight: 600, letterSpacing: "-0.02em" }}>Conclusion</h2>
-      <p style={{ marginBottom: 24 }}>The architecture of Developer Forum fundamentally redefines how we approach developer tool by distributing workloads across a decentralized compute grid. We evaluated Developer Forum against existing industry standards and observed a 300% improvement in throughput. The integration of non-blocking I/O operations ensures that the core event loop of Developer Forum remains highly responsive. Security is not an afterthought; Developer Forum encrypts all state transitions using AES-256-GCM at the hardware level. Extensive benchmarking reveals that Developer Forum maintains deterministic execution times even when scaling horizontally to thousands of instances. </p>
-      <p style={{ marginBottom: 24 }}>We evaluated Developer Forum against existing industry standards and observed a 300% improvement in throughput. Developers can leverage the extensible API of Developer Forum to seamlessly embed its capabilities into legacy systems. Security is not an afterthought; Developer Forum encrypts all state transitions using AES-256-GCM at the hardware level. Our proprietary tensor routing algorithm ensures that Developer Forum minimizes cross-node communication overhead. Developers can leverage the extensible API of Developer Forum to seamlessly embed its capabilities into legacy systems. Extensive benchmarking reveals that Developer Forum maintains deterministic execution times even when scaling horizontally to thousands of instances. Extensive benchmarking reveals that Developer Forum maintains deterministic execution times even when scaling horizontally to thousands of instances. The architecture of Developer Forum fundamentally redefines how we approach developer tool by distributing workloads across a decentralized compute grid. </p>
+      <h2 style={{ color: "#fff", fontSize: "2rem", marginBottom: 24, marginTop: 64, fontWeight: 600, letterSpacing: "-0.02em" }}>Sharing the outcome</h2>
+      <p style={{ marginBottom: 24 }}>Include the smallest change that fixed the problem so others can try it in their own environment.</p>
+      <p style={{ marginBottom: 24 }}>If the problem persists, send the example to <Link className="underline" href="/contact">PalamaLab support</Link> with the steps you already tried.</p>
 
     </div>
 
@@ -186,33 +181,33 @@ export default function Page() {
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         {/* FAQ Item 1 */}
         <BentoItem className="w-full text-left">
-          <h4 style={{ color: "#fff", fontSize: "1.1rem", fontWeight: 500, margin: "0 0 12px 0" }}>How does Developer Forum integrate with existing infrastructure?</h4>
+          <h4 style={{ color: "#fff", fontSize: "1.1rem", fontWeight: 500, margin: "0 0 12px 0" }}>Should I include the entire conversation?</h4>
           <p style={{ color: "#888", margin: 0, lineHeight: 1.6 }}>
-            Developer Forum is designed to be fully modular. It connects via standard REST/GraphQL endpoints and supports native event streaming through Kafka and WebSockets. For enterprise deployments, we provide a dedicated VPC peering option to ensure zero-latency data transfer.
+          Usually a short excerpt is enough. Include the task and the instruction immediately before the unexpected action.
           </p>
         </BentoItem>
 
         {/* FAQ Item 2 */}
         <BentoItem className="w-full text-left">
-          <h4 style={{ color: "#fff", fontSize: "1.1rem", fontWeight: 500, margin: "0 0 12px 0" }}>What are the compliance and data residency guarantees?</h4>
+          <h4 style={{ color: "#fff", fontSize: "1.1rem", fontWeight: 500, margin: "0 0 12px 0" }}>Can I use a sample spreadsheet?</h4>
           <p style={{ color: "#888", margin: 0, lineHeight: 1.6 }}>
-            Security is paramount. Developer Forum inherits our global compliance certifications, including SOC 2 Type II, ISO 27001, and HIPAA. Data can be pinned to specific geographic regions (e.g., EU-Central, US-East) to comply with local data sovereignty laws like GDPR and CCPA.
+          Yes, keep the same column names and data types where possible. Replace personal information with fictional values.
           </p>
         </BentoItem>
 
         {/* FAQ Item 3 */}
         <BentoItem className="w-full text-left">
-          <h4 style={{ color: "#fff", fontSize: "1.1rem", fontWeight: 500, margin: "0 0 12px 0" }}>Can Developer Forum be fine-tuned or customized?</h4>
+          <h4 style={{ color: "#fff", fontSize: "1.1rem", fontWeight: 500, margin: "0 0 12px 0" }}>What if the failure only happens sometimes?</h4>
           <p style={{ color: "#888", margin: 0, lineHeight: 1.6 }}>
-            Yes. Enterprise customers receive access to our orchestration dashboard, allowing you to define custom system prompts, inject proprietary vector knowledge bases (RAG), and adjust the safety boundaries specifically for Developer Forum workflows.
+          Record how often it happens across several attempts. Note any differences in window focus, loading time or screen layout.
           </p>
         </BentoItem>
 
         {/* FAQ Item 4 */}
         <BentoItem className="w-full text-left">
-          <h4 style={{ color: "#fff", fontSize: "1.1rem", fontWeight: 500, margin: "0 0 12px 0" }}>What is the pricing model?</h4>
+          <h4 style={{ color: "#fff", fontSize: "1.1rem", fontWeight: 500, margin: "0 0 12px 0" }}>Where can I check for an outage?</h4>
           <p style={{ color: "#888", margin: 0, lineHeight: 1.6 }}>
-            Usage is billed entirely on compute duration and token throughput. There are no seat licenses or hidden fees. We believe you should only pay for the exact amount of intelligence and execution Developer Forum consumes. Volume discounts trigger automatically at scale.
+          Visit the <Link className="underline" href="/support/status">service status page</Link> for updates. If the issue affects only one app, include its version in your report.
           </p>
         </BentoItem>
       </div>

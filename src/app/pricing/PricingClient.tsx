@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import CancelSubscription from "./CancelSubscription";
 import { NEW_PAID_SUBSCRIPTIONS_PAUSED, SUBSCRIPTION_PAUSE_MESSAGE } from "@/lib/subscription-pause";
+import Answer from "../components/ui/Answer";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -32,10 +33,13 @@ type PlanDto = {
 type CheckoutPlanDto = Partial<Record<Cycle, { planId: string; hostedUrl: string | null }>>;
 
 type CheckoutConfig = {
+  provider?: "freemius" | "paddle";
   configured: boolean;
   embedded: boolean;
   productId: string | null;
   publicKey: string | null;
+  clientToken?: string | null;
+  environment?: "sandbox" | "production" | null;
   portalUrl: string | null;
   plans: Record<string, CheckoutPlanDto>;
 };
@@ -67,6 +71,7 @@ type StatusDto = {
 };
 
 type CheckoutDto = {
+  provider?: "freemius" | "paddle";
   upgrade?: boolean;
   plan: string;
   cycle: Cycle;
@@ -77,8 +82,30 @@ type CheckoutDto = {
 };
 
 const FREEMIUS_SDK_URL = "https://checkout.freemius.com/js/v1/";
+const PADDLE_SDK_URL = "https://cdn.paddle.com/paddle/v2/paddle.js";
+
+type PaddleEvent = { name?: string };
+type PaddleBrowser = {
+  Environment?: { set: (environment: "sandbox") => void };
+  Initialize: (options: { token: string; eventCallback?: (event: PaddleEvent) => void }) => void;
+  Checkout: {
+    open: (options: {
+      items: Array<{ priceId: string; quantity: number }>;
+      customer?: { email: string };
+      customData: Record<string, string>;
+      settings: { displayMode: "overlay"; theme: "dark"; locale: "en" };
+    }) => void;
+  };
+};
+
+declare global {
+  interface Window { Paddle?: PaddleBrowser }
+}
 
 let sdkPromise: Promise<boolean> | null = null;
+let paddlePromise: Promise<boolean> | null = null;
+let paddleInitializedToken: string | null = null;
+let paddleCompleted: (() => void) | null = null;
 
 function loadFreemiusSdk(): Promise<boolean> {
   if (typeof window === "undefined") return Promise.resolve(false);
@@ -98,6 +125,54 @@ function loadFreemiusSdk(): Promise<boolean> {
   return sdkPromise;
 }
 
+function loadPaddleSdk(
+  token: string,
+  environment: "sandbox" | "production" | null | undefined,
+  onCompleted: () => void
+): Promise<boolean> {
+  if (typeof window === "undefined" || !token) return Promise.resolve(false);
+  paddleCompleted = onCompleted;
+  if (window.Paddle && paddleInitializedToken === token) return Promise.resolve(true);
+  if (paddlePromise) return paddlePromise;
+
+  paddlePromise = new Promise<boolean>((resolve) => {
+    const initialize = () => {
+      if (!window.Paddle) return false;
+      try {
+        if (environment === "sandbox") window.Paddle.Environment?.set("sandbox");
+        window.Paddle.Initialize({
+          token,
+          eventCallback: (event) => {
+            if (event?.name === "checkout.completed") paddleCompleted?.();
+          },
+        });
+        paddleInitializedToken = token;
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    if (window.Paddle) {
+      resolve(initialize());
+      return;
+    }
+    let script = document.querySelector<HTMLScriptElement>(`script[src="${PADDLE_SDK_URL}"]`);
+    if (!script) {
+      script = document.createElement("script");
+      script.src = PADDLE_SDK_URL;
+      script.async = true;
+      document.head.appendChild(script);
+    }
+    script.addEventListener("load", () => resolve(initialize()), { once: true });
+    script.addEventListener("error", () => resolve(false), { once: true });
+    setTimeout(() => resolve(initialize()), 8000);
+  }).finally(() => {
+    paddlePromise = null;
+  });
+  return paddlePromise;
+}
+
 /** Billing cycles the user may pick for this plan (unavailable ones are hidden). */
 export function cycleOptionsFor(plan: PlanDto): PlanPricingDto[] {
   return plan.pricing.filter((p) => p.available || !plan.is_paid);
@@ -112,7 +187,7 @@ export function activeCycleFor(plan: PlanDto, selected?: Cycle | null): Cycle {
 /**
  * Pricing shown for the selected cycle.
  *
- * NEVER undefined: when the Freemius plan ids are not configured yet, every
+ * NEVER undefined: when billing price ids are not configured yet, every
  * cycle comes back `available: false` and the option list is empty — falling
  * back to the first display price keeps the card rendering while the buy
  * button stays disabled. (This was a crash: `priceLabel(plan, undefined)`.)
@@ -295,6 +370,30 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
         const planEntry = checkout.plans?.[plan.key]?.[cycle];
         const claimToken = payload.claim_token || null;
 
+        if ((checkout.provider || payload.provider) === "paddle") {
+          const token = checkout.clientToken;
+          const priceId = payload.plan_id || planEntry?.planId;
+          if (!token || !priceId) throw new Error("Paddle checkout is not configured");
+          const ready = await loadPaddleSdk(token, checkout.environment, () => {
+            pollForActivation(plan.name, plan.key);
+          });
+          if (!ready || !window.Paddle) throw new Error("Paddle checkout did not load");
+          window.Paddle.Checkout.open({
+            items: [{ priceId, quantity: 1 }],
+            ...(payload.email ? { customer: { email: payload.email } } : {}),
+            customData: {
+              palama_claim_token: claimToken || "",
+              palama_plan_key: plan.key,
+            },
+            settings: { displayMode: "overlay", theme: "dark", locale: "en" },
+          });
+          setNotice({
+            kind: "ok",
+            text: `Complete the secure Paddle checkout. Your ${plan.name} access activates after Paddle confirms the subscription.`,
+          });
+          return;
+        }
+
         // Preferred: embedded Freemius checkout inside this page.
         if (checkout.embedded) {
           const ready = await loadFreemiusSdk();
@@ -361,10 +460,10 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
             Pricing
           </div>
           <h1 style={{ fontSize: "clamp(2.2rem, 5vw, 3.2rem)", fontWeight: 700, letterSpacing: "-0.03em", margin: "0 0 14px", color: "#fff" }}>
-            Palama Plans
+            Palama pricing and plans
           </h1>
           <p style={{ fontSize: "1.05rem", color: "#a1a1aa", margin: 0, lineHeight: 1.65 }}>
-            One ecosystem. Different levels of capability. Choose the plan that fits the way you work.
+            Compare the weekly AI usage included with Access, Flow and Prime.
           </p>
           {paused && !loading && (
             <p role="status" id="subscription-pause" style={{
@@ -691,9 +790,14 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
         >
           <ShieldCheck size={15} />
           <span>
-            Payments are processed by Freemius. Palama never sees or stores your card details.
+            {checkout?.provider === "paddle"
+              ? "Payments are securely processed by Paddle. Palama never sees or stores your card details."
+              : "Payments are processed by Freemius. Palama never sees or stores your card details."}
           </span>
         </div>
+        <Answer question="Is there a free AI assistant for Windows?">
+          Yes, Palama Access includes <Link className="underline" href="/download">Palama Co-Worker for Windows</Link> and <Link className="underline" href="/browser">Palama Browser</Link> with a free weekly usage allowance. Flow and Prime offer higher weekly limits for more frequent use.
+        </Answer>
       </section>
 
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>

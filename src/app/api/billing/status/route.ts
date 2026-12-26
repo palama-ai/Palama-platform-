@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { normalizeEntitlement, getEntitlement, getSubscriptionForUser, isPaidEntitlement, syncPlanCatalog } from '@/lib/billing'
 import { publicCheckoutConfig } from '@/lib/freemius'
+import { getBillingProvider, publicPaddleCheckoutConfig } from '@/lib/paddle'
 import { ACCESS_WEEKLY_BUDGET_USD, PLANS } from '@/lib/plans'
 import { autoRenewal, getBudgetSnapshot } from '@/lib/budget'
 import { NEW_PAID_SUBSCRIPTIONS_PAUSED } from '@/lib/subscription-pause'
@@ -49,13 +50,15 @@ export async function GET(request: Request) {
     ? normalizeEntitlement(snapshot.entitlement)
     : await getEntitlement(user.id)
 
-  const config = publicCheckoutConfig()
+  const config = getBillingProvider() === 'paddle'
+    ? publicPaddleCheckoutConfig()
+    : { ...publicCheckoutConfig(), provider: 'freemius' as const, clientToken: null, environment: null }
 
   const active = isPaidEntitlement(entitlement)
   const checkout = NEW_PAID_SUBSCRIPTIONS_PAUSED
-    ? { configured: active && config.configured,
-        embedded: false, productId: null, publicKey: null,
-        portalUrl: config.portalUrl, plans: {} }
+    ? { provider: config.provider, configured: active && config.configured,
+        embedded: false, productId: null, publicKey: null, clientToken: null,
+        environment: null, portalUrl: config.portalUrl, plans: {} }
     : config
 
   return NextResponse.json(

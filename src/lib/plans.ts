@@ -6,8 +6,8 @@
  * Change a value here, and the running gate follows it after the next sync
  * (the billing status route and the Freemius webhook both trigger a sync).
  *
- * Freemius ids are public (they are embedded in the checkout page anyway) and
- * come from env. Secrets never live here.
+ * Billing price ids are public checkout identifiers and come from env. Secrets
+ * never live here.
  */
 
 export type PlanKey = 'access' | 'flow' | 'prime'
@@ -131,6 +131,20 @@ export function getFreemiusPlanIds(): Record<string, Partial<Record<BillingCycle
   }
 }
 
+/** Paddle price ids for the live or sandbox catalog selected in the dashboard. */
+export function getPaddlePriceIds(): Record<string, Partial<Record<BillingCycle, string>>> {
+  return {
+    flow: {
+      monthly: env('PADDLE_PRICE_FLOW_MONTHLY'),
+      annual: env('PADDLE_PRICE_FLOW_ANNUAL'),
+    },
+    prime: {
+      monthly: env('PADDLE_PRICE_PRIME_MONTHLY'),
+      annual: env('PADDLE_PRICE_PRIME_ANNUAL'),
+    },
+  }
+}
+
 /** Resolve a Freemius plan id coming back from a webhook to our plan key. */
 export function resolvePlanByFreemiusPlanId(planId: string | number | null | undefined): PlanKey | null {
   const wanted = String(planId ?? '').trim()
@@ -151,15 +165,18 @@ export function planCatalogPayload(): Array<{
   name: string
   weekly_budget_usd: number
   freemius_plan_ids: Record<string, string>
+  paddle_price_ids: Record<string, string>
   is_paid: boolean
   sort_order: number
 }> {
   const ids = getFreemiusPlanIds()
+  const paddleIds = getPaddlePriceIds()
   return PLANS.map((plan) => ({
     plan_key: plan.key,
     name: plan.name,
     weekly_budget_usd: plan.weeklyBudgetUSD,
     freemius_plan_ids: (ids[plan.key] || {}) as Record<string, string>,
+    paddle_price_ids: (paddleIds[plan.key] || {}) as Record<string, string>,
     is_paid: plan.isPaid,
     sort_order: plan.sortOrder,
   }))

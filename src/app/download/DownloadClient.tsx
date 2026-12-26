@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { preload } from "react-dom";
+import Answer from "../components/ui/Answer";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -408,11 +409,11 @@ export default function DownloadPage() {
             animate={{ opacity: 1, y: 0 }}
           >
             <h1 className="cx-h1">
-              Your quiet desktop co-worker, ready to install.
+              Download Palama Co-Worker for Windows
             </h1>
 
             <p className="cx-lead">
-              A focused workspace that operates your browser, terminal, files, and Windows apps, distributed natively through the Microsoft Store.
+              Use an AI desktop assistant to organize files, fill out forms and work across Windows apps from one conversation.
             </p>
 
             <div className="cx-cta-row">
@@ -617,6 +618,12 @@ export default function DownloadPage() {
 
             </div>
           </div>
+          <Answer question="How do I install Palama Co-Worker on Windows?">
+            Select the Microsoft Store badge above and choose Install on your Windows 10 or 11 PC. Open Palama Co-Worker from the Start menu and sign in to start with the <Link href="/pricing" className="underline">free Palama Access plan</Link>.
+          </Answer>
+          <Answer question="Can AI control my computer and automate repetitive tasks?">
+            Yes, Palama Co-Worker can use Windows apps and your browser to complete a sequence of steps. Try asking it to find invoices in a test folder and show you a list of proposed filenames before renaming anything.
+          </Answer>
         </section>
       </div>
       </div>

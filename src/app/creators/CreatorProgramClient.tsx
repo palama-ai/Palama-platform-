@@ -749,9 +749,9 @@ export default function CreatorProgramClient() {
         <section className="cr-band">
           <div className="cr-faq-split">
             <div>
-              <h2 className="cr-title">Your questions answered.</h2>
+              <h2 className="cr-title">How do I join the Palama Creator Program?</h2>
               <p className="cr-lead">
-                Everything you need to know about joining the Palama Creator Program.
+                Use the <a href="#apply-creator" className="underline">application form</a> below to share your channel and the kind of content you make. For a demo idea, show how you use Palama to turn research from several tabs into a comparison table.
               </p>
             </div>
 

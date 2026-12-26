@@ -8,5 +8,27 @@ export const metadata = sitePageMetadata({
 });
 
 export default function DownloadPage() {
-  return <DownloadClient />;
+  const app = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "@id": "https://www.palamalab.com/download#co-worker",
+    name: "Palama Co-Worker",
+    url: "https://www.palamalab.com/download",
+    operatingSystem: "Windows 10, Windows 11",
+    applicationCategory: "ProductivityApplication",
+    publisher: { "@id": "https://www.palamalab.com/#organization" },
+    offers: {
+      "@type": "Offer",
+      name: "Palama Access",
+      price: 0,
+      priceCurrency: "USD",
+      url: "https://www.palamalab.com/pricing",
+    },
+  };
+  return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(app) }} />
+      <DownloadClient />
+    </>
+  );
 }

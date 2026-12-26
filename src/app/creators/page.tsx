@@ -3,7 +3,7 @@ import { sitePageMetadata } from "@/lib/site-metadata";
 
 export const metadata = sitePageMetadata({
   title: "Palama Creator Program — Share Real Workflows",
-  description: "Join the Palama Creator Program and showcase real desktop and browser AI workflows.",
+  description: "Apply to the Palama Creator Program to share AI desktop and browser tutorials. Learn who can join, how to apply and how creator performance is measured.",
   path: "/creators",
 });
 

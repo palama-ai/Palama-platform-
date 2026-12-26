@@ -9,6 +9,7 @@ export type NewsArticle = {
   slug: string;
   tag: "Company" | "Product" | "Press";
   date: string;
+  isoDate: string;
   eventDate: string;
   title: string;
   summary: string;
@@ -70,6 +71,7 @@ export const NEWS_ARTICLES: NewsArticle[] = [
     slug: "palama-co-worker-formerly-palama-persona-ventures-adventure-2026",
     tag: "Company",
     date: "Apr 27, 2026",
+    isoDate: "2026-04-27",
     eventDate: "April 23–25, 2026 • Al Akhawayn University, Ifrane",
     title: "Palama Co-Worker (formerly Palama Persona) earns investment proposal at Ventures Adventure 2026",
     summary:
@@ -109,6 +111,7 @@ export const NEWS_ARTICLES: NewsArticle[] = [
     slug: "from-palama-persona-to-palama-co-worker",
     tag: "Product",
     date: "May 21, 2026",
+    isoDate: "2026-05-21",
     eventDate: "May 21, 2026 • Official Brand Evolution",
     title: "From Palama Persona to Palama Co-Worker: The Large Action Model built beyond the chat box",
     summary:
@@ -142,6 +145,7 @@ export const NEWS_ARTICLES: NewsArticle[] = [
     slug: "aui-ventures-adventure-coaching-mentorship-2026",
     tag: "Press",
     date: "Apr 25, 2026",
+    isoDate: "2026-04-25",
     eventDate: "April 24–25, 2026 • Al Akhawayn University, Ifrane",
     title: "Moroccan press highlights Ventures Adventure coaching & AUI's 9th entrepreneurship edition",
     summary:

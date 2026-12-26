@@ -1,4 +1,4 @@
--- Palama subscriptions & Freemius billing migration
+-- Palama subscriptions and billing-provider migration
 -- ============================================================
 -- Adds the paid-plan layer on top of WEEKLY_BUDGET_SQL.sql:
 --
@@ -33,6 +33,8 @@ create table if not exists public.plan_catalog (
   weekly_budget_usd  numeric(12,6) not null default 0.50,
   -- {"monthly":"123456","quarterly":"123457"} — Freemius plan ids per billing cycle.
   freemius_plan_ids  jsonb not null default '{}'::jsonb,
+  -- {"monthly":"pri_...","annual":"pri_..."} — Paddle price ids.
+  paddle_price_ids   jsonb not null default '{}'::jsonb,
   is_paid            boolean not null default false,
   sort_order         integer not null default 0,
   updated_at         timestamptz not null default now(),
@@ -55,9 +57,14 @@ comment on table public.plan_catalog is
 create table if not exists public.user_subscriptions (
   subscription_id        text primary key,
   user_id                text,                 -- Supabase auth uid, null until bound
+  billing_provider       text not null default 'freemius',
   freemius_user_id       bigint,
   freemius_license_id    bigint,
   freemius_plan_id       text,
+  paddle_customer_id     text,
+  paddle_subscription_id text,
+  paddle_price_id        text,
+  provider_event_at      timestamptz,
   plan_key               text not null default 'access',
   email                  text,
   cycle                  text,                 -- monthly | quarterly | annual | lifetime
@@ -80,9 +87,12 @@ create index if not exists user_subscriptions_email_idx
   on public.user_subscriptions (lower(email));
 create index if not exists user_subscriptions_plan_idx
   on public.user_subscriptions (freemius_plan_id);
+create unique index if not exists user_subscriptions_paddle_subscription_idx
+  on public.user_subscriptions (paddle_subscription_id)
+  where paddle_subscription_id is not null;
 
 comment on table public.user_subscriptions is
-  'Freemius subscription/license state, bound to a Supabase uid when the buyer can be identified. Billing metadata only — the allowance always comes from plan_catalog.';
+  'Provider-neutral subscription state (Freemius or Paddle), bound to a Supabase uid when the buyer can be identified. Billing metadata only — the allowance always comes from plan_catalog.';
 
 -- ── 3. Webhook idempotency log ──────────────────────────────────────────────
 
@@ -96,7 +106,7 @@ create table if not exists public.billing_events (
 );
 
 comment on table public.billing_events is
-  'One row per Freemius webhook event id; the primary key makes redelivery idempotent.';
+  'One row per provider webhook event id; the primary key makes redelivery idempotent.';
 
 -- ── 4. Effective weekly allowance for a user ────────────────────────────────
 
@@ -223,12 +233,13 @@ begin
     end if;
 
     insert into public.plan_catalog
-      (plan_key, name, weekly_budget_usd, freemius_plan_ids, is_paid, sort_order)
+      (plan_key, name, weekly_budget_usd, freemius_plan_ids, paddle_price_ids, is_paid, sort_order)
     values (
       v_item->>'plan_key',
       coalesce(nullif(v_item->>'name', ''), v_item->>'plan_key'),
       greatest(coalesce((v_item->>'weekly_budget_usd')::numeric, 0.50), 0.000001),
       coalesce(v_item->'freemius_plan_ids', '{}'::jsonb),
+      coalesce(v_item->'paddle_price_ids', '{}'::jsonb),
       coalesce((v_item->>'is_paid')::boolean, false),
       coalesce((v_item->>'sort_order')::integer, 0)
     )
@@ -236,6 +247,7 @@ begin
       set name = excluded.name,
           weekly_budget_usd = excluded.weekly_budget_usd,
           freemius_plan_ids = excluded.freemius_plan_ids,
+          paddle_price_ids = excluded.paddle_price_ids,
           is_paid = excluded.is_paid,
           sort_order = excluded.sort_order,
           updated_at = now();

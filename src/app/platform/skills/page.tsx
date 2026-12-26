@@ -1,7 +1,7 @@
 import Content from "./Content";
 import { sitePageMetadata } from "@/lib/site-metadata";
 
-export const metadata = sitePageMetadata({ title: "Skills and Capabilities on Palama", description: "Explore the skills and capabilities described for Palama, including tools for interacting with software and services.", path: "/platform/skills" });
+export const metadata = sitePageMetadata({ title: "AI Agent Skills and Tools", description: "See how AI agent skills work with tools such as GitHub, databases and the terminal, with an example of a code review workflow.", path: "/platform/skills" });
 
 export default function SkillsPage() {
   return <Content />;

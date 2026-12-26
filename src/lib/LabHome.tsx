@@ -7,8 +7,8 @@ import s from "./LabHome.module.css";
 
 export const homeCopy = {
   en: {
-    title: "AI for your desktop, browser and everyday life",
-    intro: "AI tools that help you work across apps, explore the web, and plan your day.",
+    title: "AI Desktop Assistant and AI Browser for Windows",
+    intro: "Automate tasks across Windows apps with Palama Co-Worker, or use Palama Browser to compare sources across tabs.",
     explore: "Explore products", about: "About the lab", products: "Our products", soon: "Coming soon",
     descriptions: ["Delegate tasks across Windows apps, files, and the terminal.", "Ask questions about the page you’re reading and compare information across tabs.", "Talk or type to a personal assistant that remembers your preferences and helps plan your day."],
     headings: ["Everything in its place.", "From open tabs to answers.", "A little help, right on time."],
@@ -118,6 +118,18 @@ export default function LabHome({ lang }: { lang: Language }) {
           <Link href={localized(lang, "/use-cases")}>{c.more}<ArrowUpRight size={18} /></Link>
         </div>
         <ProductStage names={products.map(p => p.name)} urls={urls} copy={c} />
+        {lang === "en" && (
+          <div className={s.answers}>
+            <div>
+              <h2>What is an AI agent?</h2>
+              <p>An AI agent uses tools to carry out a task you describe. For example, you can ask <Link href="/download">Palama Co-Worker</Link> to sort invoices into client folders and list the files it couldn’t match.</p>
+            </div>
+            <div>
+              <h2>What is an AI browser?</h2>
+              <p>An AI browser lets you ask questions about the pages you have open. In <Link href="/browser">Palama Browser</Link>, open two product pages and ask the assistant to compare prices, warranties and return windows in a table.</p>
+            </div>
+          </div>
+        )}
       </section>
       <section className={s.lab}>
         <Image src="/lab/studio.webp" alt="" width={1536} height={1024} unoptimized />

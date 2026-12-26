@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { RandomLetterSwap } from "./random-letter-swap";
+import reels from "./CreatorReels.module.css";
 import { createClient } from "@/utils/supabase/client";
 import { LayoutDashboard, Laptop, LogOut, ChevronDown, Menu, X, Search } from "lucide-react";
 
@@ -12,123 +13,18 @@ type NavLink = { label: string; href: string; external?: boolean };
 type NavGroup = { title: string; links: NavLink[] };
 type NavItem = { label: string; href: string; mainGroup: NavGroup; subGroup: NavGroup };
 
-function ReelsMarkSvg({ size = 18, color = "currentColor" }: { size?: number; color?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="3" y="3" width="18" height="18" rx="5.2" stroke={color} strokeWidth="1.8" />
-      <path d="M3.5 8.5H20.5" stroke={color} strokeWidth="1.6" />
-      <path d="M8.5 3.2L11 8.5M14 3.2L16.5 8.5" stroke={color} strokeWidth="1.6" strokeLinecap="round" />
-      <path
-        d="M10.4 11.8C10.4 11.35 10.9 11.08 11.28 11.32L15.15 13.77C15.5 13.99 15.5 14.51 15.15 14.73L11.28 17.18C10.9 17.42 10.4 17.15 10.4 16.7V11.8Z"
-        fill={color}
-      />
-    </svg>
-  );
-}
-
-const REEL_PROJECTILES = [
-  { id: "r1", tx: 96, ty: -24, rot: 14, size: 19, color: "#ff6b2b", delay: 0 },
-  { id: "r2", tx: 126, ty: -5, rot: 22, size: 16, color: "#ffffff", delay: 0.08 },
-  { id: "r3", tx: 86, ty: 15, rot: -10, size: 14, color: "#ff8c5a", delay: 0.14 },
-];
-
 function CreatorProgramMenuLabel({ animated = true }: { animated?: boolean }) {
-  const [hovered, setHovered] = useState(false);
-
   return (
-    <span
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        position: "relative",
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 9,
-        paddingRight: 8,
-      }}
-    >
-      <span style={{ color: "#ffffff" }}>Creator</span>
-      <span
-        style={{
-          color: "#ff6b2b",
-          fontWeight: 600,
-          position: "relative",
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 7,
-        }}
-      >
-        <span>Program</span>
-        {animated && (
-          <span
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              color: hovered ? "#ff6b2b" : "rgba(255, 107, 43, 0.72)",
-              transition: "color 0.2s ease, transform 0.2s ease",
-              transform: hovered ? "scale(1.08)" : "scale(1)",
-            }}
-          >
-            <ReelsMarkSvg size={14} />
+    <span className={reels.label}>
+      <span>Creator <strong>Program</strong></span>
+      <span className={animated ? reels.deck : reels.compact} aria-hidden="true">
+        {["violet", "gold", "coral"].map((tone) => (
+          <span key={tone} className={reels[tone]}>
+            <svg width="10" height="10" viewBox="0 0 12 12" fill="currentColor">
+              <path d="M3 2.6a.9.9 0 0 1 1.37-.77l5.55 3.4a.9.9 0 0 1 0 1.54l-5.55 3.4A.9.9 0 0 1 3 9.4Z" />
+            </svg>
           </span>
-        )}
-
-        {/* Crisp vector Reels projectiles launching outward */}
-        {animated && (
-          <span
-            aria-hidden="true"
-            style={{
-              position: "absolute",
-              left: "calc(100% + 4px)",
-              top: "50%",
-              width: 1,
-              height: 1,
-              pointerEvents: "none",
-              overflow: "visible",
-            }}
-          >
-            {REEL_PROJECTILES.map((p) => (
-              <motion.span
-                key={`${p.id}-${hovered ? "hover" : "mount"}`}
-                initial={{ x: -4, y: -9, scale: 0.45, opacity: 0, rotate: -8 }}
-                animate={{
-                  x: [-4, p.tx * 0.52, p.tx],
-                  y: [-9, p.ty * 0.75 - 10, p.ty - 4],
-                  scale: [0.45, 1, 0.72],
-                  opacity: [0, 0.95, 0],
-                  rotate: [-8, p.rot * 0.65, p.rot],
-                }}
-                transition={{
-                  duration: 0.88,
-                  delay: hovered ? p.delay : p.delay + 0.14,
-                  ease: [0.16, 1, 0.3, 1],
-                  repeat: hovered ? Infinity : 0,
-                  repeatDelay: hovered ? 0.75 : 0,
-                }}
-                style={{
-                  position: "absolute",
-                  left: 0,
-                  top: 0,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  filter: `drop-shadow(0 2px 10px ${p.color === "#ffffff" ? "rgba(255,255,255,0.28)" : "rgba(255,107,43,0.42)"})`,
-                }}
-              >
-                <span
-                  style={{
-                    position: "absolute",
-                    right: "88%",
-                    width: 20,
-                    height: 1,
-                    background: `linear-gradient(90deg, transparent 0%, ${p.color} 100%)`,
-                    opacity: 0.6,
-                  }}
-                />
-                <ReelsMarkSvg size={p.size} color={p.color} />
-              </motion.span>
-            ))}
-          </span>
-        )}
+        ))}
       </span>
     </span>
   );
@@ -214,7 +110,6 @@ const navStructure: NavItem[] = [
         { label: "Creator Program", href: "/creators" },
         { label: "Newsroom", href: "/news" },
         { label: "Contact PalamaLab", href: "/contact" },
-        { label: "Contact Sales", href: "/contact/sales" },
       ]
     }
   }
@@ -329,7 +224,7 @@ export function Navigation() {
   const activeItem = navStructure.find(n => n.label === activeDropdown);
   const isAccountArea = pathname.startsWith("/platform") || pathname.startsWith("/dashboard");
   const showMarketingNav = !accountEmail || !isAccountArea;
-  const isLightHeroNav = pathname === "/" && !scrolled && !activeDropdown && !mobileMenuOpen;
+  const isLightHeroNav = (pathname === "/" || pathname === "/products") && !scrolled && !activeDropdown && !mobileMenuOpen;
 
   if (pathname && (pathname.startsWith("/dashboard") || pathname.startsWith("/onboarding") || pathname.startsWith("/auth") || pathname.startsWith("/admin"))) {
     return null;
@@ -375,7 +270,6 @@ export function Navigation() {
               </span>
             </Link>
 
-            <div style={{color: isLightHeroNav ? "#111" : "#fff"}}><LanguageMenu lang="en" path={pathname || "/"} /></div>
             <nav className="nav-desktop-only" style={{ display: "flex", gap: 12, alignItems: "center", height: "100%" }}>
               {showMarketingNav && navStructure.map((item) => (
                 <div
@@ -407,6 +301,12 @@ export function Navigation() {
                 </div>
               ))}
             </nav>
+          </div>
+
+          <div className="nav-language" style={{ marginInlineStart: "auto", flexShrink: 0, color: isLightHeroNav ? "#0d0d10" : "#fff" }}
+            onMouseEnter={() => setActiveDropdown(null)}
+            onFocus={() => setActiveDropdown(null)}>
+            <LanguageMenu lang="en" path={pathname} />
           </div>
 
           {/* Right Side (Desktop): Search + Account / CTA */}
@@ -983,7 +883,14 @@ export function Navigation() {
       </AnimatePresence>
 
       <style>{`
+        @media (max-width: 440px) {
+          .nav-brand-wordmark > span { display: none; }
+        }
+        @media (max-width: 330px) {
+          .nav-brand-wordmark { display: none; }
+        }
         @media (max-width: 1080px) {
+          .nav-language { margin-inline-end: -6px; }
           .nav-desktop-only {
             display: none !important;
           }

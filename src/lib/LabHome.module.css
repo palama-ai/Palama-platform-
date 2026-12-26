@@ -7,6 +7,10 @@
 .lead { display:grid; grid-template-columns:1.68fr 1fr; gap:5%; align-items:center; margin-bottom:clamp(36px,3.7vw,72px); }
 .home h1 { font-size:min(10.3vw,170px); font-weight:540; line-height:1; letter-spacing:-.065em; margin-inline-start:-.045em; }
 .home h1 span { color:#214bfb; }
+.answers { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:clamp(32px,5vw,80px); margin-top:clamp(44px,6vw,88px); }
+.home .answers h2 { font-size:clamp(24px,2vw,34px); letter-spacing:-.035em; line-height:1.2; }
+.home .answers p { margin-top:14px; font-size:clamp(16px,1.2vw,20px); color:#444851; line-height:1.6; text-wrap:pretty; }
+.answers p a { color:#183fe2; text-decoration:underline; text-underline-offset:3px; }
 .lead p { font-size:clamp(19px,1.72vw,30px); letter-spacing:-.031em; line-height:1.34; max-width:22em; }
 .home .cta,.shortcuts a,.heading a,.lab a,.caption a,.caption button { display:flex; align-items:center; gap:14px; }
 .home .cta { width:fit-content; color:#183fe2; margin-top:16px; font-weight:550; gap:7px; font-size:16px; }

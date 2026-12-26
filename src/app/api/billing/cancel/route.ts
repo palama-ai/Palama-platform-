@@ -3,6 +3,7 @@ import { getAdminClient } from '@/lib/token-usage'
 import { getEntitlement, invalidateEntitlement, isPaidEntitlement } from '@/lib/billing'
 import { checkRateLimit } from '@/lib/security'
 import { readBoundedBody } from '@/lib/bounded-body'
+import { paddleApiRequest } from '@/lib/paddle'
 
 export async function POST(request: Request) {
   const fail = (status: number) => Response.json({ confirmed: false }, { status })
@@ -20,11 +21,40 @@ export async function POST(request: Request) {
       plan.cycle === 'lifetime') return fail(409)
   const db = await getAdminClient()
   if (!db) return fail(503)
+  // Legacy renewals must remain manageable before the Paddle migration runs.
+  const isPaddle = ref.startsWith('paddle:')
   const { data, error } = await db.from('user_subscriptions')
     .select('email,freemius_user_id,freemius_license_id,freemius_plan_id,cancel_at_period_end')
     .eq('subscription_id',ref).eq('user_id',user.id).eq('plan_key',plan.planKey).maybeSingle()
   if (error || !data || data.email?.trim().toLowerCase() !== user.email.trim().toLowerCase()) return fail(403)
   if (data.cancel_at_period_end) return Response.json({ confirmed: true, end: plan.currentPeriodEnd })
+
+  if (isPaddle) {
+    const paddleId = ref.slice('paddle:'.length)
+    if (!/^sub_[a-z\d]{20,40}$/i.test(paddleId)) return fail(409)
+    try {
+      const response = await paddleApiRequest(`/subscriptions/${paddleId}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ effective_from: 'next_billing_period' }),
+      })
+      const sub = response.data as Record<string, any> | undefined
+      if (sub?.id !== paddleId || String(sub?.scheduled_change?.action || '').toLowerCase() !== 'cancel') return fail(502)
+      const end = String(sub?.scheduled_change?.effective_at || plan.currentPeriodEnd || '') || null
+      const update = await db.from('user_subscriptions').update({
+        cancel_at_period_end: true,
+        current_period_end: end,
+        status: end && Date.parse(end) > Date.now() ? 'active' : plan.status,
+        updated_at: new Date().toISOString(),
+      }).eq('subscription_id', ref).eq('user_id', user.id).eq('billing_provider', 'paddle')
+        .in('status', ['active', 'trialing', 'past_due']).select('subscription_id').maybeSingle()
+      const syncing = Boolean(update.error || !update.data)
+      invalidateEntitlement(user.id)
+      return Response.json({ confirmed: true, end, syncing })
+    } catch {
+      return fail(502)
+    }
+  }
+
   const token = process.env.FREEMIUS_API_KEY?.trim()
   const product = process.env.FREEMIUS_PRODUCT_ID?.trim()
   if (!token || !product || !/^\d+$/.test(product)) return fail(503)

@@ -9,8 +9,9 @@ const footerColumns: {
   {
     title: "Products",
     links: [
-      { label: "Palama Co-Worker", href: "/download" },
+      { label: "Download Palama Co-Worker", href: "/download" },
       { label: "Palama Browser", href: "/browser" },
+      { label: "Pricing", href: "/pricing" },
       { label: "Products Overview", href: "/products" },
     ]
   },
@@ -20,6 +21,7 @@ const footerColumns: {
       { label: "Overview", href: "/use-cases" },
       { label: "For Business", href: "/use-cases#business" },
       { label: "For Developers", href: "/use-cases#developers" },
+      { label: "AI Agent Skills", href: "/platform/skills" },
       { label: "For Teams", href: "/use-cases#teams" },
       { label: "Contact Sales", href: "/contact/sales" },
     ]

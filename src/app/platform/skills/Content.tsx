@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import Answer from "../../components/ui/Answer";
 import { motion } from "framer-motion";
 
 export default function PlatformSkillsPage() {
@@ -20,7 +21,7 @@ export default function PlatformSkillsPage() {
             initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.1 }}
             style={{ fontSize: "var(--text-xl)", color: "#a1a1aa", margin: "24px auto 48px", maxWidth: 700 }}
           >
-            Give your agent a brain, then give it a body. Skills are modular tools that you can attach to any Palama instance, granting it the ability to interact with databases, APIs, or software.
+            Explore how AI agents work with files, databases and developer tools.
           </motion.p>
         </div>
       </section>
@@ -47,6 +48,9 @@ export default function PlatformSkillsPage() {
               ))}
             </div>
           </div>
+          <Answer question="What are AI agent skills and how do they work?">
+            Skills give an AI agent reusable instructions for a specific task, such as reviewing a code change. For example, a review skill could guide <Link href="/download" className="underline">Palama Co-Worker</Link> through reading a diff, checking affected files and summarizing risks.
+          </Answer>
         </div>
       </section>
 

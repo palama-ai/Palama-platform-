@@ -6,7 +6,7 @@ import { sitePageMetadata } from "@/lib/site-metadata";
 export const metadata = sitePageMetadata({
   title: "Palama Pricing and Plans",
   description:
-    "Choose your Palama plan: Access (free), Flow or Prime — more weekly capacity for everyday and demanding AI workflows.",
+    "Compare free Palama Access with Flow and Prime for Windows desktop automation and AI browsing. See prices, billing options and weekly usage limits.",
   path: "/pricing",
 });
 

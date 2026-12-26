@@ -5,7 +5,6 @@ body:has(.site),body:has(.home) {margin:0;background:#101012}
 :is(.site,.home) header,:is(.site,.home) nav,:is(.site,.home) header>a,:is(.site,.home) footer {display:flex;align-items:center;justify-content:space-between;gap:18px}
 :is(.site,.home) header {max-width:1220px;margin:auto;padding:16px 5%;font-size:14px}
 :is(.site,.home) header>a {font-weight:700;gap:9px;white-space:nowrap}
-:is(.site,.home) header details {margin-inline-end:22px}
 :is(.site,.home) nav {flex-wrap:wrap;justify-content:center}
 .site main {text-align:center;margin:auto;padding:clamp(42px,6vw,90px) 5%;max-width:1100px;min-height:60vh}
 .site h1 {font-size:clamp(32px,4.2vw,62px);line-height:1.23;max-width:900px;margin:0 auto 20px;text-wrap:balance}
