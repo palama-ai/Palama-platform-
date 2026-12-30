@@ -1,0 +1,44 @@
+name: Submit changed pages to IndexNow
+
+on:
+  deployment_status:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: indexnow-production
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    if: github.event.deployment_status.state == 'success' && github.event.deployment_status.environment == 'Production'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out deployed revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.deployment.sha }}
+          fetch-depth: 1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Restore previous production page hashes
+        uses: actions/cache/restore@v4
+        with:
+          path: .indexnow-state.json
+          key: indexnow-state-${{ github.event.deployment.sha }}
+          restore-keys: indexnow-state-
+
+      - name: Submit changed production pages
+        run: node scripts/submit-indexnow.mjs --changed-site
+
+      - name: Save current production page hashes
+        uses: actions/cache/save@v4
+        with:
+          path: .indexnow-state.json
+          key: indexnow-state-${{ github.event.deployment.sha }}

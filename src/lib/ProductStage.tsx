@@ -45,7 +45,7 @@ export default function ProductStage({ names, urls, copy }: Props) {
               </div>
             </div>
           </div>}
-          {i === 1 && <Image src="/browser/screenshot-assistant-markdown.png" width={1280} height={720} alt="" unoptimized />}
+          {i === 1 && <Image src="/browser/screenshot-assistant-markdown.png" width={1280} height={720} alt="Palama Browser assistant comparing trending TypeScript AI projects in a structured table" unoptimized />}
           {i === 2 && <div className={s.chat}><span>{copy.note}</span><Milo /></div>}
         </article>
       ))}
