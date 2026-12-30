@@ -2,7 +2,7 @@
 
 The production site serves its IndexNow verification key at:
 
-`https://www.palamalab.com/4d6f0a695fb213a6cf9c348e5b2e0074.txt`
+`https://www.palamalab.com/2f3cfa72aea549e192023d929f0988e3.txt`
 
 After deploying the key file, the production deployment workflow compares the public pages with the last successful production snapshot and submits only added, changed, or removed URLs. Its first successful run submits the current sitemap once.
 
