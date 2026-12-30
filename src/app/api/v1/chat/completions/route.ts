@@ -30,5 +30,9 @@ async function handleChat(request: Request, caller: NonNullable<GatewayCaller>) 
   } catch (error) {
     return jsonBodyError(error)
   }
-  return forwardToGateway('/chat/completions', { method: 'POST', body, caller })
+  return forwardToGateway('/chat/completions', {
+    method: 'POST', body, caller,
+    taskId: request.headers.get('x-palama-task-id'),
+    sessionId: request.headers.get('x-palama-session-id'),
+  })
 }

@@ -51,7 +51,7 @@ export type BudgetStatus = {
   plan: BudgetPlan | null
 }
 
-export type ModelPrice = { prompt: number; completion: number }
+export type ModelPrice = { prompt: number; completion: number; cachedPrompt?: number }
 export type ReserveResult = { allowed: boolean; status: string; quota: BudgetStatus }
 export type SettleResult = { ok: boolean; status: string; charged_usd?: number }
 
@@ -224,6 +224,22 @@ function currentPrices(): Map<string, ModelPrice> {
   return map
 }
 
+/** Source label for the current fallback pricing snapshot (provider cost is handled separately). */
+export function getModelPriceBasis(model: string): 'openrouter_catalog' | 'environment_override' | 'fallback_estimate' {
+  const key = canonicalModel(model)
+  try {
+    const raw = process.env.MODEL_PRICING_JSON
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, unknown>
+      if (Object.keys(parsed).some((name) => canonicalModel(name) === key)) return 'environment_override'
+    }
+  } catch {}
+  if (priceCache?.prices.has(key) && !Object.keys(BUILTIN_PRICES).some((name) => canonicalModel(name) === key)) {
+    return 'openrouter_catalog'
+  }
+  return 'fallback_estimate'
+}
+
 function priceForModel(model: string, prices: Map<string, ModelPrice>): ModelPrice {
   const wanted = canonicalModel(model)
   if (!wanted) return { ...FALLBACK_PRICE }
@@ -339,12 +355,15 @@ export function costFromUsage(
   model: string,
   promptTokens: number,
   completionTokens: number,
-  prices: Map<string, ModelPrice> = currentPrices()
+  prices: Map<string, ModelPrice> = currentPrices(),
+  cachedTokens = 0
 ): number {
   const price = priceForModel(model, prices)
   const prompt = Number.isFinite(promptTokens) ? Math.max(0, Math.floor(promptTokens)) : 0
   const completion = Number.isFinite(completionTokens) ? Math.max(0, Math.floor(completionTokens)) : 0
-  return clampUSD(prompt * price.prompt + completion * price.completion, 0, MAX_MONEY_USD)
+  const cached = Number.isFinite(cachedTokens) ? Math.min(prompt, Math.max(0, Math.floor(cachedTokens))) : 0
+  const cachedPromptPrice = validPrice(price.cachedPrompt) ? price.cachedPrompt : price.prompt
+  return clampUSD((prompt - cached) * price.prompt + cached * cachedPromptPrice + completion * price.completion, 0, MAX_MONEY_USD)
 }
 
 // Only a recurring Freemius subscription can renew. A standalone license is not proof.

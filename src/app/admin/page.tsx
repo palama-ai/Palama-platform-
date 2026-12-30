@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { createClient } from "@/utils/supabase/server";
@@ -81,7 +82,7 @@ export default async function AdminPage() {
                 letterSpacing: "0.04em",
               }}
             >
-              <img src="/logo.png" alt="Palama" width={22} height={22} style={{ objectFit: "contain" }} />
+              <Image src="/logo.png" alt="Palama" width={22} height={22} style={{ objectFit: "contain" }} />
               <span>PALAMA</span>
             </Link>
 
@@ -92,6 +93,7 @@ export default async function AdminPage() {
                 { href: "/dashboard", label: "Overview", active: false },
                 { href: "/dashboard/devices", label: "Devices", active: false },
                 { href: "/admin", label: "Admin", active: true },
+                { href: "/admin/product-intelligence", label: "Product Intelligence", active: false },
               ].map((tab) => (
                 <Link
                   key={tab.href}

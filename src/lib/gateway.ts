@@ -11,6 +11,7 @@ import {
   estimateRequestCost,
   costFromUsage,
   getModelPrices,
+  getModelPriceBasis,
   newBudgetRequestId,
   normalizeBudgetApp,
   MAX_COMPLETION_TOKENS,
@@ -18,6 +19,7 @@ import {
   type BudgetApp,
   type ModelPrice,
 } from '@/lib/budget'
+import { getRegistryModelPrice, recordProductModelUsage, type ModelUsageRecord } from '@/lib/product-intelligence/model-usage'
 import { checkRateLimit, verifyInternalKey } from '@/lib/security'
 import { assertApprovedAccess } from '@/lib/waitlist'
 import { BodyTooLargeError, MODEL_RESPONSE_LIMIT, readBoundedBody, readBoundedBytes } from '@/lib/bounded-body'
@@ -138,6 +140,46 @@ function countImageOutputs(text: string, requireBase64: boolean): number {
   }
 }
 
+function modelUsageDetails(text: string) {
+  try {
+    const payload = JSON.parse(text) as Record<string, unknown>
+    const asRecord = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+    const usage = asRecord(payload.usage)
+    const promptDetails = asRecord(usage.prompt_tokens_details)
+    const inputDetails = asRecord(usage.input_tokens_details)
+    const completionDetails = asRecord(usage.completion_tokens_details)
+    const outputDetails = asRecord(usage.output_tokens_details)
+    const firstNumber = (...values: unknown[]) => {
+      for (const value of values) {
+        const n = Number(value)
+        if (value !== null && value !== undefined && Number.isFinite(n) && n >= 0) return n
+      }
+      return 0
+    }
+    const costCandidate = [usage.cost, usage.cost_usd, payload.cost, payload.cost_usd]
+      .find((value) => value !== null && value !== undefined && Number.isFinite(Number(value)) && Number(value) >= 0)
+    return {
+      providerCost: costCandidate === undefined ? null : Number(costCandidate),
+      cachedTokens: firstNumber(promptDetails.cached_tokens, inputDetails.cached_tokens, usage.cached_tokens),
+      reasoningTokens: firstNumber(completionDetails.reasoning_tokens, outputDetails.reasoning_tokens, usage.reasoning_tokens),
+      provider: typeof payload.provider === 'string' ? payload.provider : typeof usage.provider === 'string' ? usage.provider : '',
+    }
+  } catch {
+    return { providerCost: null, cachedTokens: 0, reasoningTokens: 0, provider: '' }
+  }
+}
+
+function modelProvider(model: string, reportedProvider: string): string {
+  const value = String(reportedProvider || '').trim().slice(0, 80)
+  if (value) return value
+  const prefix = String(model || '').split('/')[0]?.trim()
+  return prefix ? prefix.slice(0, 80) : 'unknown'
+}
+
+function queueModelUsage(record: ModelUsageRecord) {
+  after(() => recordProductModelUsage(record))
+}
+
 /**
  * Forward a request to the upstream model gateway with the server-side key.
  * Returns a passthrough Response (status + body preserved).
@@ -154,6 +196,8 @@ export async function forwardToGateway(
     caller: Exclude<GatewayCaller, null>;
     app?: BudgetApp;
     mediaReservationUSD?: number;
+    taskId?: string | null;
+    sessionId?: string | null;
   }
 ): Promise<Response> {
   const startedAt = performance.now()
@@ -165,6 +209,8 @@ export async function forwardToGateway(
     )
   }
   const verifiedUser = 'verifiedUser' in init.caller ? init.caller.verifiedUser : undefined
+  const taskId = /^[A-Za-z0-9_-]{1,128}$/.test(String(init.taskId || '')) ? String(init.taskId) : null
+  const sessionId = /^[A-Za-z0-9_-]{1,160}$/.test(String(init.sessionId || '')) ? String(init.sessionId) : null
   // A Supabase-verified identity already proves the owner exists. Engine
   // callers authenticated with an API key still need the separate lookup.
   if (init.caller.kind === 'engine' && !verifiedUser) {
@@ -259,11 +305,14 @@ export async function forwardToGateway(
   // so two concurrent tasks cannot both spend the same remaining balance.
   let budgetRequestId: string | null = null
   let reservedUSD = 0
-  const [app, prices] = await Promise.all([
+  const [app, fallbackPrices, registryPrice] = await Promise.all([
     resolveBudgetApp(init.app),
     init.method === 'GET' || init.mediaReservationUSD || isImage
       ? null : getModelPrices().catch((): Map<string, ModelPrice> | null => null),
+    getRegistryModelPrice(loggedModel),
   ])
+  const prices = fallbackPrices ?? new Map<string, ModelPrice>()
+  if (registryPrice) prices.set(loggedModel, registryPrice.price)
   if (init.method !== 'GET') {
     budgetRequestId = newBudgetRequestId()
     // Image generation is billed at a fixed estimate per image, not text tokens.
@@ -308,6 +357,12 @@ export async function forwardToGateway(
     // No image output reached the gateway. Release its reservation.
     if (budgetRequestId) {
       await settleBudget(budgetRequestId, isImage ? 0 : reservedUSD, 0, 0, loggedModel, app).catch(() => {})
+      queueModelUsage({
+        requestId: budgetRequestId, productKey: app, userId: ownerId, taskId, sessionId,
+        provider: modelProvider(loggedModel, ''), model: loggedModel, inputTokens: 0, outputTokens: 0,
+        latencyMs: Math.max(0, Math.round(performance.now() - providerStartedAt)), status: 'error',
+        costUSD: 0, costBasis: 'none',
+      })
     }
     return NextResponse.json(
       { error: 'The model gateway did not respond. Please try again.' },
@@ -318,6 +373,12 @@ export async function forwardToGateway(
     void upstream.body?.cancel().catch(() => {})
     if (budgetRequestId) {
       await settleBudget(budgetRequestId, isImage ? 0 : reservedUSD, 0, 0, loggedModel, app).catch(() => {})
+      queueModelUsage({
+        requestId: budgetRequestId, productKey: app, userId: ownerId, taskId, sessionId,
+        provider: modelProvider(loggedModel, ''), model: loggedModel, inputTokens: 0, outputTokens: 0,
+        latencyMs: Math.max(0, Math.round(performance.now() - providerStartedAt)), status: 'error',
+        costUSD: 0, costBasis: 'none',
+      })
     }
     return NextResponse.json({ error: {
       code: 'upstream_api_redirect',
@@ -344,6 +405,12 @@ export async function forwardToGateway(
   } catch (error) {
     if (budgetRequestId) {
       await settleBudget(budgetRequestId, isImage ? 0 : reservedUSD, 0, 0, loggedModel, app).catch(() => {})
+      queueModelUsage({
+        requestId: budgetRequestId, productKey: app, userId: ownerId, taskId, sessionId,
+        provider: modelProvider(loggedModel, ''), model: loggedModel, inputTokens: 0, outputTokens: 0,
+        latencyMs: Math.max(0, Math.round(performance.now() - providerStartedAt)), status: 'error',
+        costUSD: 0, costBasis: 'none',
+      })
     }
     return NextResponse.json(
       { error: error instanceof BodyTooLargeError
@@ -365,6 +432,12 @@ export async function forwardToGateway(
   }
   if (isImage && !upstream.ok) {
     if (budgetRequestId) await settleBudget(budgetRequestId, 0, 0, 0, loggedModel, app)
+    if (budgetRequestId) queueModelUsage({
+      requestId: budgetRequestId, productKey: app, userId: ownerId, taskId, sessionId,
+      provider: modelProvider(loggedModel, modelUsageDetails(text).provider), model: loggedModel,
+      inputTokens: 0, outputTokens: 0, latencyMs: Math.max(0, Math.round(providerFinishedAt - providerStartedAt)),
+      status: 'error', costUSD: 0, costBasis: 'none',
+    })
     const code = upstream.status === 404 ? 'image_endpoint_missing'
       : [401, 402, 403].includes(upstream.status) ? 'image_provider_account'
       : upstream.status === 429 ? 'image_provider_busy'
@@ -374,6 +447,12 @@ export async function forwardToGateway(
   if (/^\s*</.test(text)) {
     if (budgetRequestId) {
       await settleBudget(budgetRequestId, upstream.ok && !isImage ? reservedUSD : 0, 0, 0, loggedModel, app).catch(() => {})
+      queueModelUsage({
+        requestId: budgetRequestId, productKey: app, userId: ownerId, taskId, sessionId,
+        provider: modelProvider(loggedModel, ''), model: loggedModel, inputTokens: 0, outputTokens: 0,
+        latencyMs: Math.max(0, Math.round(providerFinishedAt - providerStartedAt)), status: 'error',
+        costUSD: 0, costBasis: 'none',
+      })
     }
     return NextResponse.json({ error: {
       code: 'upstream_non_api_response',
@@ -402,10 +481,15 @@ export async function forwardToGateway(
     }
   }
   let usage: ExtractedUsage | null = null
+  let usageDetails = { providerCost: null as number | null, cachedTokens: 0, reasoningTokens: 0, provider: '' }
+  let recordedCostUSD = 0
+  let recordedCostBasis: ModelUsageRecord['costBasis'] = 'none'
   if (upstream.ok && isImage && budgetRequestId) {
     const requireBase64 = directRecraft || (parsedBody as { response_format?: string } | null)?.response_format === 'b64_json'
     const delivered = Math.min(requested, countImageOutputs(text, requireBase64))
     const amount = imageCostUSD(loggedModel, delivered)
+    recordedCostUSD = amount
+    recordedCostBasis = 'fixed_estimate'
     // A repeated settlement with the same ID is idempotent in Postgres.
     for (let attempt = 0; attempt < 2; attempt++) {
       const settled = await settleBudget(budgetRequestId, amount, 0, 0, loggedModel, app)
@@ -413,19 +497,27 @@ export async function forwardToGateway(
       if (attempt === 1) console.error('Image budget settlement failed', budgetRequestId, settled.status)
     }
     if (!delivered) {
+      recordedCostUSD = 0
+      recordedCostBasis = 'none'
       return NextResponse.json({ error: { code: 'image_empty', message: 'No image output was returned.' } }, { status: 502 })
     }
   } else if (upstream.ok && init.mediaReservationUSD) {
     // Media has per-output pricing. Never treat a video data URL as text tokens.
     if (budgetRequestId) await settleBudget(budgetRequestId, reservedUSD, 0, 0, loggedModel, app).catch(() => {})
+    recordedCostUSD = reservedUSD
+    recordedCostBasis = 'fixed_estimate'
   } else if (upstream.ok && init.method !== 'GET') {
     try {
       usage = extractGatewayUsage(text, contentType, init.body || '')
     } catch {}
+    usageDetails = modelUsageDetails(text)
     const hasUsage = !!usage && (usage.prompt > 0 || usage.completion > 0)
-    const actual = hasUsage
-      ? costFromUsage(loggedModel, usage!.prompt, usage!.completion, prices ?? undefined)
+    const actual = usageDetails.providerCost !== null ? usageDetails.providerCost : hasUsage
+      ? costFromUsage(loggedModel, usage!.prompt, usage!.completion, prices, usageDetails.cachedTokens)
       : reservedUSD
+    recordedCostUSD = actual
+    recordedCostBasis = usageDetails.providerCost !== null ? 'provider_reported'
+      : registryPrice ? 'pricing_registry' : getModelPriceBasis(loggedModel)
     if (budgetRequestId) {
       await settleBudget(
         budgetRequestId,
@@ -443,6 +535,25 @@ export async function forwardToGateway(
   } else if (budgetRequestId) {
     // Rejected by the provider: nothing was charged upstream, release the hold.
     await settleBudget(budgetRequestId, 0, 0, 0, loggedModel, app).catch(() => {})
+  }
+  if (budgetRequestId && init.method !== 'GET') {
+    queueModelUsage({
+      requestId: budgetRequestId,
+      productKey: app,
+      userId: ownerId,
+      taskId,
+      sessionId,
+      provider: modelProvider(loggedModel, usageDetails.provider || registryPrice?.provider || ''),
+      model: loggedModel,
+      inputTokens: usage?.prompt || 0,
+      outputTokens: usage?.completion || 0,
+      cachedTokens: usageDetails.cachedTokens,
+      reasoningTokens: usageDetails.reasoningTokens,
+      latencyMs: Math.max(0, Math.round(providerFinishedAt - providerStartedAt)),
+      status: upstream.ok ? 'success' : 'error',
+      costUSD: upstream.ok ? recordedCostUSD : 0,
+      costBasis: upstream.ok ? recordedCostBasis : 'none',
+    })
   }
   if (!upstream.ok && path === '/chat/completions') {
     let providerMessage: unknown

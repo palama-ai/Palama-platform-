@@ -45,9 +45,9 @@ test('weekStartUTC returns the UTC Monday of the containing week', () => {
 
 test('clampUSD is finite, non-negative and rounds to six decimals', () => {
   assert.equal(clampUSD(Number.NaN), 0)
-  assert.equal(clampUSD(Number.POSITIVE_INFINITY), WEEKLY_BUDGET_USD)
+  assert.equal(clampUSD(Number.POSITIVE_INFINITY, 0, WEEKLY_BUDGET_USD), WEEKLY_BUDGET_USD)
   assert.equal(clampUSD(-3), 0)
-  assert.equal(clampUSD(0.7), WEEKLY_BUDGET_USD)
+  assert.equal(clampUSD(0.7, 0, WEEKLY_BUDGET_USD), WEEKLY_BUDGET_USD)
   assert.equal(clampUSD(0.123456789), 0.123457)
   assert.equal(clampUSD(0), 0)
   assert.equal(clampUSD(0.0000019), 0.000002)
@@ -133,6 +133,8 @@ test('costFromUsage multiplies exact token counts by price', () => {
   // Negative/NaN token counts are sanitised, never producing a negative charge.
   assert.equal(costFromUsage('openai/gpt-4o', -50, Number.NaN), 0)
   assert.ok(costFromUsage('totally-unknown', 1000, 1000) > 0)
+  const cachedPrices = new Map([['test/model', { prompt: 0.01, completion: 0.02, cachedPrompt: 0.001 }]])
+  closeTo(costFromUsage('test/model', 100, 20, cachedPrices, 40), 1.04)
 })
 
 test('normalizeBudgetStatus computes used_percent from used + reserved', () => {

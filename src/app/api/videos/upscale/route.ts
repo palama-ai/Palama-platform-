@@ -17,7 +17,11 @@ async function handle(request: Request) {
     if (!id || !/^[a-zA-Z0-9_-]{1,160}$/.test(id)) return Response.json({ error: 'Invalid video ID' }, { status: 400 })
     const suffix = query.get('download') === '1' ? '&download=1' : ''
     return withBufferedRequestSlot(() =>
-      forwardToGateway('/videos/upscale?video_id=' + id + suffix, { method: 'GET', caller }))
+      forwardToGateway('/videos/upscale?video_id=' + id + suffix, {
+        method: 'GET', caller,
+        taskId: request.headers.get('x-palama-task-id'),
+        sessionId: request.headers.get('x-palama-session-id'),
+      }))
   }
   return withBufferedRequestSlot(async () => {
     let raw
@@ -32,8 +36,11 @@ async function handle(request: Request) {
     } catch {
       return Response.json({ error: 'Use one non-fragmented MP4 up to 3 MB and a factor from 1.5 to 3.' }, { status: 400 })
     }
-    return forwardToGateway('/videos/upscale', { method: 'POST', caller, body: prepared.body,
-      mediaReservationUSD: prepared.cost })
+    return forwardToGateway('/videos/upscale', {
+      method: 'POST', caller, body: prepared.body, mediaReservationUSD: prepared.cost,
+      taskId: request.headers.get('x-palama-task-id'),
+      sessionId: request.headers.get('x-palama-session-id'),
+    })
   })
 }
 
