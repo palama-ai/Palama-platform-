@@ -487,6 +487,16 @@ export default function PricingClient({ initialPlans, lang = "en" }: { initialPl
 
             return (
               <article className={s.plan} data-plan={plan.key} key={plan.key} aria-labelledby={"plan-" + plan.key}>
+                {plan.key === "access" && <svg className={s.moroccanTrim} viewBox="0 0 500 24" preserveAspectRatio="none" aria-hidden="true">
+                  <defs>
+                    <pattern id="access-zellige" width="36" height="24" patternUnits="userSpaceOnUse">
+                      <path d="M18 1 21.5 8.5 35 12 21.5 15.5 18 23 14.5 15.5 1 12 14.5 8.5Z" fill="none" stroke="#13735f" strokeWidth="1.15" />
+                      <path d="M18 5 20 10 25 12 20 14 18 19 16 14 11 12 16 10Z" fill="none" stroke="#4c63f5" strokeWidth=".8" />
+                      <circle cx="18" cy="12" r="1.35" fill="#ff955c" />
+                    </pattern>
+                  </defs>
+                  <rect width="500" height="24" fill="url(#access-zellige)" />
+                </svg>}
                 <div className={s.heading}>
                   <div>
                     {plan.badge && <span className={s.popular}>{copy.popular}</span>}

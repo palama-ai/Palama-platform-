@@ -80,6 +80,15 @@
   --ctaText: var(--ink);
 }
 .plan[data-plan=prime] { background: #ffe3ce; --sub: #654639; --tick: #a44312; }
+.moroccanTrim {
+  position: absolute;
+  inset-block-start: 9px;
+  inset-inline: clamp(20px, 2.25vw, 35px);
+  width: auto;
+  height: 20px;
+  opacity: .88;
+  pointer-events: none;
+}
 .heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: clamp(84px, 7.4vw, 107px); }
 .heading > svg { width: 30%; max-width: 108px; height: auto; flex-shrink: 0; }
 .heading h2 { font: 900 clamp(22px, 2.02vw, 31px)/1.13 "Darna Nunito",sans-serif; letter-spacing: -.046em; }
