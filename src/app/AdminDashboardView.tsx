@@ -5,6 +5,8 @@ import Link from "next/link";
 import React, { useState, useEffect } from "react";
 import {
   Activity,
+  ArrowUpRight,
+  Clapperboard,
   Cpu,
   ListChecks,
   RefreshCcw,
@@ -24,6 +26,7 @@ interface ModelItem {
 }
 
 interface AdminStats {
+  creatorApplications: number | null;
   miloWaitlist: MiloWaitlistStats | null;
   totalUsers: number;
   totalComputers: number;
@@ -55,6 +58,7 @@ export default function AdminDashboardView() {
       .then((data: AdminStats) => {
         if (!signal.aborted) setStats({
           miloWaitlist: data.miloWaitlist ?? null,
+          creatorApplications: data.creatorApplications ?? null,
           totalUsers: data.totalUsers ?? 0,
           totalComputers: data.totalComputers ?? 0,
           activeComputers: data.activeComputers ?? 0,
@@ -381,6 +385,19 @@ export default function AdminDashboardView() {
         </div>
       </div>
 
+      <Link href="/admin/creators" prefetch={false} className="pa-card" style={{ flexDirection: "row", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+        <Clapperboard size={24} color="#ff965d" aria-hidden />
+        <div style={{ flex: "1 1 155px" }}>
+          <strong>Creator Program</strong>
+          <p style={{ color: "#b3b3bc", fontSize: 14 }} aria-live="polite">
+            {loadingStats ? "Loading applications…" : stats?.creatorApplications == null ? "Application count unavailable"
+              : `${stats.creatorApplications.toLocaleString()} ${stats.creatorApplications === 1 ? "application" : "applications"}`}
+          </p>
+        </div>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 7, color: "#ffad80", fontSize: 14 }}>
+          View applicants <ArrowUpRight size={16} aria-hidden />
+        </span>
+      </Link>
       <Link href="/admin/safety" style={{ display: "inline-block", padding: "12px 0", color: "#98bbff" }}>Safety review and appeals →</Link>
       {/* Live Models Catalog (Read-only verified inventory) */}
       <section className="pa-panel">

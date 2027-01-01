@@ -59,10 +59,19 @@ export async function GET() {
       }
     } catch {}
 
-    const miloWaitlist = await getMiloWaitlistStats().catch(() => null)
+    const [miloWaitlist, creatorApplications] = await Promise.all([
+      getMiloWaitlistStats().catch(() => null),
+      (async () => {
+        const { count, error } = await adminSupabase
+          .from('creator_applications')
+          .select('id', { count: 'exact', head: true })
+        return error ? null : count ?? null
+      })().catch(() => null),
+    ])
     return NextResponse.json({
       success: true,
       miloWaitlist,
+      creatorApplications,
       totalUsers,
       totalComputers,
       activeComputers,

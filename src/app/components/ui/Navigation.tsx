@@ -78,7 +78,7 @@ export function SiteMenu({ path, lang, search = false }: { path: string; lang: L
   </>;
 
   return <header ref={header} lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}
-    className={s.header + (lang === "en" ? "" : " " + s.sticky)}
+    className={[s.header, lang !== "en" && s.sticky, path === "/creators" && s.creators].filter(Boolean).join(" ")}
     onClick={e => { if ((e.target as Element).closest("a")) close(); }}
     onKeyDown={e => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
