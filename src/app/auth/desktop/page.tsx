@@ -16,7 +16,8 @@ export default function DesktopAuthPage() {
   const [status, setStatus] = useState<"checking" | "ready" | "sent" | "login">("checking");
   const [email, setEmail] = useState<string | null>(null);
   const [isApproved, setIsApproved] = useState<boolean>(false);
-  const [desktopState, setDesktopState] = useState<string | null>(null);
+  const state = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("state");
+  const desktopState = state && /^[a-zA-Z0-9._-]{8,128}$/.test(state) ? state : null;
   const [oauthBusy, setOauthBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,10 +26,7 @@ export default function DesktopAuthPage() {
 
   useEffect(() => {
     let cancelled = false;
-    const reqState = new URLSearchParams(window.location.search).get("state");
-    if (reqState && /^[a-zA-Z0-9._-]{8,128}$/.test(reqState)) {
-      setDesktopState(reqState);
-    }
+    const reqState = desktopState;
     const desktopReturnPath = reqState
       ? `/auth/desktop?state=${encodeURIComponent(reqState)}`
       : "/auth/desktop";
@@ -68,7 +66,7 @@ export default function DesktopAuthPage() {
     return () => {
       cancelled = true;
     };
-  }, [router, supabase]);
+  }, [router, supabase, desktopState]);
 
   const selfNext = desktopState
     ? `/auth/desktop?state=${encodeURIComponent(desktopState)}`
@@ -118,7 +116,7 @@ export default function DesktopAuthPage() {
   };
 
   return (
-    <AuthSplitShell>
+    <AuthSplitShell pairing>
       <div>
         <div
           style={{
@@ -129,7 +127,7 @@ export default function DesktopAuthPage() {
             fontWeight: 600,
             letterSpacing: "0.12em",
             textTransform: "uppercase",
-            color: "#8b8b93",
+            color: "#51586b",
             marginBottom: 10,
           }}
         >
@@ -168,9 +166,9 @@ export default function DesktopAuthPage() {
             gap: 10,
             padding: "14px 16px",
             borderRadius: 12,
-            border: "1px solid rgba(255,255,255,0.1)",
-            background: "rgba(255,255,255,0.03)",
-            color: "#d4d4d8",
+            border: "1px solid rgba(20,24,39,0.1)",
+            background: "rgba(76,99,245,0.03)",
+            color: "#192243",
             fontSize: "0.9rem",
           }}
         >
@@ -219,8 +217,8 @@ export default function DesktopAuthPage() {
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <div
             style={{
-              borderTop: "1px solid rgba(255,255,255,0.1)",
-              borderBottom: "1px solid rgba(255,255,255,0.1)",
+              borderTop: "1px solid rgba(20,24,39,0.1)",
+              borderBottom: "1px solid rgba(20,24,39,0.1)",
               padding: "4px 0",
             }}
           >
@@ -231,12 +229,12 @@ export default function DesktopAuthPage() {
                 alignItems: "center",
                 gap: 12,
                 padding: "10px 0",
-                borderBottom: "1px solid rgba(255,255,255,0.06)",
+                borderBottom: "1px solid rgba(76,99,245,0.06)",
                 fontSize: "0.86rem",
               }}
             >
-              <span style={{ color: "#71717a" }}>Account</span>
-              <span style={{ color: "#ffffff", fontWeight: 500, wordBreak: "break-all", textAlign: "right" }}>
+              <span style={{ color: "#51586b" }}>Account</span>
+              <span style={{ color: "#141827", fontWeight: 500, wordBreak: "break-all", textAlign: "right" }}>
                 {email || "-"}
               </span>
             </div>
@@ -250,8 +248,8 @@ export default function DesktopAuthPage() {
                 fontSize: "0.86rem",
               }}
             >
-              <span style={{ color: "#71717a" }}>Status</span>
-              <span style={{ color: "#f4f4f5", fontWeight: 500 }}>
+              <span style={{ color: "#51586b" }}>Status</span>
+              <span style={{ color: "#141827", fontWeight: 500 }}>
                 {isApproved ? "Authorized" : "Access unverified"}
               </span>
             </div>
@@ -268,7 +266,7 @@ export default function DesktopAuthPage() {
             style={{
               background: "transparent",
               border: "none",
-              color: "#71717a",
+              color: "#51586b",
               fontSize: "0.84rem",
               cursor: "pointer",
               display: "inline-flex",
@@ -295,8 +293,8 @@ export default function DesktopAuthPage() {
               height: 44,
               padding: "0 16px 0 12px",
               borderRadius: 9999,
-              border: "1px solid rgba(255,255,255,0.14)",
-              background: "rgba(255,255,255,0.04)",
+              border: "1px solid rgba(20,24,39,0.14)",
+              background: "rgba(76,99,245,0.04)",
               width: "fit-content",
             }}
           >
@@ -305,8 +303,8 @@ export default function DesktopAuthPage() {
                 width: 20,
                 height: 20,
                 borderRadius: 9999,
-                background: "#ffffff",
-                color: "#09090b",
+                background: "#141827",
+                color: "#fff",
                 display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -314,7 +312,7 @@ export default function DesktopAuthPage() {
             >
               <Check size={12} strokeWidth={2.5} />
             </span>
-            <span style={{ fontSize: "0.88rem", color: "#f4f4f5", fontWeight: 500 }}>
+            <span style={{ fontSize: "0.88rem", color: "#141827", fontWeight: 500 }}>
               Session handed off to desktop app
             </span>
           </div>

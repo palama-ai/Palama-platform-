@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { preload } from "react-dom";
+import Image from "next/image";
+import brand from "@/lib/Product.module.css";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -77,28 +78,28 @@ const TASK_TONE_STYLES: Record<
   { bg: string; border: string; accent: string; pillBg: string }
 > = {
   steel: {
-    bg: "#10141a",
+    bg: "#e3e7ff",
     border: "rgba(148, 178, 208, 0.16)",
-    accent: "#9bb7d4",
-    pillBg: "rgba(16, 20, 26, 0.78)",
+    accent: "#141827",
+    pillBg: "#fffaf3",
   },
   sage: {
-    bg: "#101613",
+    bg: "#d4f3e9",
     border: "rgba(143, 185, 162, 0.16)",
-    accent: "#92bba5",
-    pillBg: "rgba(16, 22, 19, 0.78)",
+    accent: "#141827",
+    pillBg: "#fffaf3",
   },
   stone: {
-    bg: "#161411",
+    bg: "#ffe3cb",
     border: "rgba(198, 177, 150, 0.16)",
-    accent: "#cbb69c",
-    pillBg: "rgba(22, 20, 17, 0.78)",
+    accent: "#141827",
+    pillBg: "#fffaf3",
   },
   slate: {
-    bg: "#131318",
+    bg: "#f5e2ef",
     border: "rgba(174, 178, 196, 0.16)",
-    accent: "#b5bacd",
-    pillBg: "rgba(19, 19, 24, 0.78)",
+    accent: "#141827",
+    pillBg: "#fffaf3",
   },
 };
 
@@ -281,8 +282,6 @@ function getSheetPose(idx: number, progress: number) {
 }
 
 export default function BrowserShowcaseClient() {
-  preload("/browser/browser-hero-bg.webp", { as: "image", fetchPriority: "high" });
-  preload("/browser/screenshot-home-dark.png", { as: "image", fetchPriority: "high" });
 
   const folderTrackRef = useRef<HTMLDivElement>(null);
   const sheetRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -374,17 +373,7 @@ export default function BrowserShowcaseClient() {
   }, []);
 
   return (
-    <div
-      style={{
-        width: "100%",
-        minHeight: "100vh",
-        background: "#000000",
-        color: "#ededed",
-        overflowX: "clip",
-        fontFamily:
-          "var(--font-geist-sans), 'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
-      }}
-    >
+    <div className={brand.page}>
       <style>{`
         .br-wrap {
           width: 100%;
@@ -393,59 +382,6 @@ export default function BrowserShowcaseClient() {
           padding: 0 24px;
           position: relative;
           z-index: 2;
-        }
-        .br-hero-stage {
-          position: relative;
-          overflow: hidden;
-        }
-        .br-hero-backdrop {
-          position: absolute;
-          inset: 0 0 auto 0;
-          height: min(740px, 92vh);
-          pointer-events: none;
-          z-index: 0;
-          mask-image: linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.85) 50%, rgba(0,0,0,0) 100%);
-          -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.85) 50%, rgba(0,0,0,0) 100%);
-        }
-        .br-hero-backdrop img {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-          object-position: center 45%;
-          opacity: 0.72;
-          display: block;
-        }
-        .br-hero-backdrop::after {
-          content: "";
-          position: absolute;
-          inset: 0;
-          background:
-            radial-gradient(ellipse 72% 62% at 50% 34%, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0.18) 65%, rgba(0,0,0,0.72) 100%),
-            linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.1) 34%, rgba(0,0,0,0.76) 78%, #000000 100%);
-        }
-        .br-hero {
-          padding-top: calc(var(--nav-height) + 96px);
-          padding-bottom: 72px;
-          text-align: center;
-        }
-        .br-h1 {
-          font-size: clamp(2.55rem, 5.4vw, 4.4rem);
-          font-weight: 600;
-          letter-spacing: -0.045em;
-          line-height: 1.03;
-          max-width: 760px;
-          margin: 0 auto 22px;
-          background: linear-gradient(180deg, #ffffff 38%, #b4b4be 100%);
-          -webkit-background-clip: text;
-          -webkit-text-fill-color: transparent;
-        }
-        .br-lead {
-          font-size: clamp(1rem, 1.4vw, 1.15rem);
-          color: #a1a1aa;
-          line-height: 1.62;
-          max-width: 540px;
-          margin: 0 auto 34px;
-          font-weight: 400;
         }
         .br-hero-cta {
           display: inline-flex;
@@ -556,11 +492,11 @@ export default function BrowserShowcaseClient() {
           font-weight: 600;
           letter-spacing: -0.035em;
           margin: 0 0 10px;
-          color: #ffffff;
+          color: #141827;
         }
         .br-tasks-sub {
           font-size: 0.96rem;
-          color: #a1a1aa;
+          color: #414960;
           line-height: 1.6;
           margin: 0;
           max-width: 560px;
@@ -676,13 +612,13 @@ export default function BrowserShowcaseClient() {
           font-weight: 600;
           letter-spacing: -0.02em;
           line-height: 1.32;
-          color: #f4f4f5;
+          color: #141827;
           margin: 0;
         }
         .br-task-desc {
           font-size: 0.84rem;
           line-height: 1.5;
-          color: #a1a1aa;
+          color: #414960;
           margin: 0;
         }
 
@@ -716,34 +652,7 @@ export default function BrowserShowcaseClient() {
         .br-install-card--featured {
           border-color: rgba(255,255,255,0.13);
         }
-        .br-install-art {
-          position: absolute;
-          inset: 0 0 auto 0;
-          height: 276px;
-          pointer-events: none;
-          z-index: 0;
-          overflow: hidden;
-          mask-image: linear-gradient(180deg, rgba(0,0,0,1) 52%, rgba(0,0,0,0) 100%);
-          -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,1) 52%, rgba(0,0,0,0) 100%);
-        }
-        .br-install-art img {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-          object-position: center 42%;
-          opacity: 0.94;
-          display: block;
-          transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-        .br-install-card:hover .br-install-art img {
-          transform: scale(1.03);
-        }
-        .br-install-art::after {
-          content: "";
-          position: absolute;
-          inset: 0;
-          background: linear-gradient(180deg, rgba(9,10,14,0.06) 0%, rgba(9,10,14,0.42) 64%, #090a0e 98%);
-        }
+
         .br-install-inner {
           position: relative;
           z-index: 1;
@@ -754,12 +663,12 @@ export default function BrowserShowcaseClient() {
           gap: 6px;
           font-size: 0.88rem;
           font-weight: 500;
-          color: #a1a1aa;
+          color: #414960;
           text-decoration: none;
           transition: color 0.18s ease;
         }
         .br-coworker-link:hover {
-          color: #ffffff;
+          color: #141827;
         }
 
         @media (max-width: 860px) {
@@ -772,7 +681,6 @@ export default function BrowserShowcaseClient() {
         @media (max-width: 640px) {
           .br-wrap { padding: 0 16px; }
           .br-screens-wrap { padding: 0 16px; }
-          .br-hero { padding-top: calc(var(--nav-height) + 52px); padding-bottom: 52px; }
           .br-folder-track { height: 240vh; }
           .br-folder-sticky { min-height: 300px; padding: 20px 0; }
           .br-folder-stage { width: 100%; }
@@ -781,34 +689,15 @@ export default function BrowserShowcaseClient() {
           .br-task-media { height: 136px; }
           .br-install-section { padding: 56px 0 76px; }
           .br-install-card { padding: 184px 20px 24px; }
-          .br-install-art { height: 224px; }
-        }
+          }
       `}</style>
 
       {/* ═══════════════ 01 HERO ═══════════════ */}
-      <div className="br-hero-stage">
-        <div className="br-hero-backdrop" aria-hidden="true">
-          <img
-            src="/browser/browser-hero-bg.webp"
-            alt=""
-            width={1376}
-            height={768}
-            loading="eager"
-            fetchPriority="high"
-            decoding="sync"
-          />
-        </div>
-
-        <div className="br-wrap">
-          <section className="br-hero">
-            <h1 className="br-h1">
-              A quiet browser, built around one assistant.
-            </h1>
-
-            <p className="br-lead">
-              Chromium for Windows with an embedded side drawer, structured tables, and direct handoff to Palama Co-Worker.
-            </p>
-
+      <section className={brand.hero}>
+          <div>
+            <div className={brand.eyebrow}>AI browser for Windows</div>
+            <h1>Palama <span>Browser</span></h1>
+            <p>Open a few hotel pages and ask which one includes breakfast. Compare the details side by side, right in your browser.</p>
             <div className="br-hero-cta">
               <MicrosoftStoreBadge
                 href={PALAMA_BROWSER_STORE_URL}
@@ -819,9 +708,9 @@ export default function BrowserShowcaseClient() {
                 Free on Windows 10 &amp; 11 (x64)
               </span>
             </div>
-          </section>
-        </div>
-      </div>
+          </div>
+          <Image className={brand.art} src="/brand/chaouen.webp" alt="" width={1536} height={1024} priority />
+      </section>
 
       {/* ═══════════════ 02 FULL-WIDTH SCREENSHOTS SHOWCASE ═══════════════ */}
       <section ref={folderTrackRef} className="br-folder-track" aria-label="Palama Browser screenshots showcase">
@@ -962,22 +851,13 @@ export default function BrowserShowcaseClient() {
         <section className="br-install-section" id="get-browser">
           <div className="br-install-grid">
             <div className="br-install-card br-install-card--featured">
-              <div className="br-install-art" aria-hidden="true">
-                <img
-                  src="/browser/browser-install-card.webp"
-                  alt=""
-                  width={1120}
-                  height={630}
-                  loading="lazy"
-                  decoding="async"
-                />
-              </div>
+
               <div className="br-install-inner">
                 <div className="br-section-label">Microsoft Store</div>
-                <h2 style={{ fontSize: "clamp(1.55rem, 2.8vw, 2.05rem)", fontWeight: 600, letterSpacing: "-0.035em", margin: "0 0 12px", color: "#ffffff" }}>
+                <h2 style={{ fontSize: "clamp(1.55rem, 2.8vw, 2.05rem)", fontWeight: 850, letterSpacing: "-0.035em", margin: "0 0 12px", color: "#141827" }}>
                   Palama Browser
                 </h2>
-                <p style={{ fontSize: "0.95rem", color: "#a1a1aa", lineHeight: 1.62, margin: 0, maxWidth: 440 }}>
+                <p style={{ fontSize: "0.95rem", color: "#414960", lineHeight: 1.62, margin: 0, maxWidth: 440 }}>
                   Available now on the Microsoft Store for Windows 10 &amp; 11 (x64). Fast Chromium browsing with an integrated AI side drawer.
                 </p>
               </div>
@@ -992,22 +872,13 @@ export default function BrowserShowcaseClient() {
             </div>
 
             <div className="br-install-card">
-              <div className="br-install-art" aria-hidden="true">
-                <img
-                  src="/browser/coworker-workspace-card.webp"
-                  alt=""
-                  width={1120}
-                  height={630}
-                  loading="eager"
-                  decoding="async"
-                />
-              </div>
+
               <div className="br-install-inner">
                 <div className="br-section-label">Companion app</div>
-                <h3 style={{ fontSize: "clamp(1.55rem, 2.8vw, 2.05rem)", fontWeight: 600, letterSpacing: "-0.035em", margin: "0 0 12px", color: "#ffffff" }}>
+                <h3 style={{ fontSize: "clamp(1.55rem, 2.8vw, 2.05rem)", fontWeight: 850, letterSpacing: "-0.035em", margin: "0 0 12px", color: "#141827" }}>
                   Palama Co-Worker
                 </h3>
-                <p style={{ fontSize: "0.95rem", color: "#a1a1aa", lineHeight: 1.62, margin: 0, maxWidth: 440 }}>
+                <p style={{ fontSize: "0.95rem", color: "#414960", lineHeight: 1.62, margin: 0, maxWidth: 440 }}>
                   Available now on the Microsoft Store for local execution, workspace connectors, and shared quota sync.
                 </p>
               </div>

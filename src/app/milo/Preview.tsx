@@ -1,77 +1,99 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
-import { ArrowDown, ArrowRight, Bell, CalendarDays, Heart, Mail, RotateCcw } from "lucide-react";
+import { ArrowDown, ArrowRight, CakeSlice, CalendarDays, Footprints, Mail, RotateCcw, Users } from "lucide-react";
+import type { Language } from "@/lib/locales";
+import brand from "@/lib/Product.module.css";
 import Milo from "./Milo";
+import Waitlist from "./Waitlist";
+import { miloCopy } from "./copy";
 import s from "./milo.module.css";
 
-const moments = [
-  { icon: CalendarDays, label: "Morning plans", time: "8:15 AM",
-    question: "Do I have time for a run before my first call?",
-    reply: "Your first call is at 10. A 30-minute run now leaves you over an hour to get ready.",
-    action: "Remind me at 9:50", done: "I’ll give you a heads-up ten minutes before the call." },
-  { icon: Mail, label: "Email", time: "1:20 PM",
-    question: "Did the hotel confirm our booking?",
-    reply: "Yes, your room is confirmed for Friday. Check-in starts at 3 PM, and breakfast is included.",
-    action: "Show the booking details", done: "Friday to Sunday · Two nights · Double room. Check out by 11 AM." },
-  { icon: Heart, label: "Memory", time: "4:30 PM",
-    question: "What was that cake Dad liked last year?",
-    reply: "The lemon cake from Nora’s. You saved a note about it after his birthday.",
-    action: "Remind me to order it tomorrow", done: "Tomorrow at 9 AM, I’ll remind you to order Dad’s lemon cake." },
-  { icon: Bell, label: "Reminders", time: "6:00 PM",
-    question: "I’m still working. Can you nudge me to take a break?",
-    reply: "You’ve got a free half hour before dinner. How about a walk?",
-    action: "Give me ten minutes", done: "I’ll remind you to step outside at 6:10 PM." },
-];
+type Copy = typeof miloCopy.en;
 
-export default function Preview() {
+function Hero({ lang }: { lang: Language }) {
+  const copy = miloCopy[lang];
+  return (
+    <section className={s.hero} aria-labelledby="milo-title">
+      <div className={s.intro}>
+        <div className={s.release}>{copy.soon}</div>
+        <h1 id="milo-title">{copy.greeting}<em>{copy.name}<span>.</span>
+          <svg viewBox="0 0 252 22" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M4 16Q96-8 244 8Q254 10 247 14Q123 6 8 22Q0 22 4 16Z" fill="currentColor"/>
+          </svg>
+        </em></h1>
+        <p>{copy.intro}</p>
+      </div>
+
+      <div className={s.scene}>
+        <svg className={s.arch} viewBox="0 0 600 480" aria-hidden="true">
+          <path fill="currentColor" d="M90 451V248Q90 95 300 7Q510 95 510 248V451Z" />
+          <path fill="none" stroke="currentColor" strokeWidth="3" d="M75 423V246Q75 87 300 -11Q525 87 525 246V423"/>
+        </svg>
+        <Image src="/brand/milo-darna-tea.webp" alt={copy.illustration} fill
+          sizes="(max-width: 740px) min(90vw, 420px), (max-width: 1440px) 48vw, 700px"
+          loading="eager" fetchPriority="high" />
+      </div>
+
+      <div className={s.actions}>
+        <Waitlist key={lang} lang={lang} />
+        <a className={s.examplesLink} href="#preview">
+          {copy.seeExamples}<ArrowDown size={18} aria-hidden="true" />
+        </a>
+      </div>
+    </section>
+  );
+}
+
+const topics = [CalendarDays, Mail, CakeSlice, Users, Footprints];
+
+function Examples({ copy }: { copy: Copy }) {
   const [index, select] = useState(0);
   const [answered, answer] = useState(false);
-  const current = moments[index];
+  const [, question, reply, action, done] = copy.examples[index];
+
   return (
-    <>
-      <section className={s.hero}>
-        <svg className={s.sky} aria-hidden="true" viewBox="0 0 1440 800" preserveAspectRatio="xMidYMid slice">
-          {Array.from({ length: 390 }, (_, i) => (
-            <circle key={i} cx={(i * 877.3) % 1440} cy={(i * i * 7.13) % 740}
-              r={i % 19 === 0 ? 1.25 : .65} fill="#deecff" opacity={.18 + (i % 9) * .075} />
-          ))}
-        </svg>
-        <div className={s.intro}>
-          <h1>Milo</h1>
-          <p>Your personal AI assistant. Talk through your plans, catch up on email, and remember the little things.</p>
-          <a href="#preview" className={s.cta}>Try a conversation <ArrowDown size={17} /></a>
+    <section className={s.examples} id="preview">
+      <h2>{copy.examplesTitle}</h2>
+      <p>{copy.choose}</p>
+      <div className={s.choices} role="group" aria-label={copy.choose}>
+        {topics.map((Icon, i) => <button key={i} aria-pressed={index === i} onClick={() => { select(i); answer(false); }}>
+          <Icon size={26} strokeWidth={1.8} aria-hidden="true" />{copy.examples[i][0]}
+        </button>)}
+      </div>
+      <div className={s.chat} aria-live="polite">
+        <div key={index} className={s.exchange}>
+          <p className={s.question}>{question}</p>
+          <div className={s.reply}><Milo /><p>{reply}</p></div>
+          {answered && <>
+            <p className={s.question}>{action}</p>
+            <div className={s.reply}><Milo happy /><p>{done}</p></div>
+          </>}
         </div>
-        <div className={s.stage}>
-          <span className={s.label}>Coming soon</span>
-          <Milo />
-        </div>
-      </section>
-      <section className={s.demo} id="preview">
-        <h2>A day with Milo</h2>
-        <p>Choose a moment to try a sample conversation.</p>
-        <div className={s.choices} role="group" aria-label="Sample conversations">
-          {moments.map(({icon: Icon, label}, i) => (
-            <button key={label} aria-pressed={i === index} onClick={() => { select(i); answer(false); }}>
-              <Icon size={17} />{label}
-            </button>
-          ))}
-        </div>
-        <div className={s.window} aria-live="polite">
-          <div className={s.thread} key={index}>
-            <div className={s.time}>Milo · {current.time}</div>
-            <div className={s.question}>{current.question}</div>
-            <div className={s.reply}>{current.reply}</div>
-            {answered && <>
-              <div className={s.question}>{current.action}</div>
-              <div className={s.reply}>{current.done}</div>
-            </>}
-            <button className={s.action} onClick={() => answer(!answered)}>
-              {answered ? <>Replay example <RotateCcw size={15}/></> : <>{current.action} <ArrowRight size={16}/></>}
-            </button>
-          </div>
+        <button className={s.follow} onClick={() => answer(!answered)}>
+          {answered ? <><RotateCcw size={18}/>{copy.replay}</> : <>{action}<ArrowRight size={18}/></>}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+export default function Preview({ lang = "en" }: { lang?: Language }) {
+  const copy = miloCopy[lang];
+  return (
+    <div id="milo" className={brand.page + " " + s.page} lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}>
+      <Hero lang={lang} />
+      <Examples copy={copy} />
+      <section className={s.faq}>
+        <h2>{copy.faq}</h2>
+        <div>
+          {copy.answers.map(([question, answer]) => <details key={question}>
+            <summary>{question}</summary>
+            <p>{answer}</p>
+          </details>)}
         </div>
       </section>
-    </>
+    </div>
   );
 }

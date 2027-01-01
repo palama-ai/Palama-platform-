@@ -11,7 +11,7 @@ export const marketing: Record<Exclude<Language, "en">, Copy> = {
   ar: {
     pages: {
       "/": ["الرئيسية", "مساعد ذكاء اصطناعي لسطح المكتب والمتصفح على Windows", "صف ما تريد إنجازه بلغتك. يجمع Palama بين تطبيقاتك وملفاتك والمتصفح وسطر الأوامر لتنفيذ خطوات المهمة في مساحة عمل واحدة."],
-      "/products": ["المنتجات", "اكتشف منتجات Palama لنظام Windows", "اختر Co-Worker للمهام التي تتنقل فيها بين التطبيقات والملفات، أو استخدم Palama Browser إذا كان عملك يبدأ وينتهي على الويب."],
+      "/products": ["المنتجات", "اكتشف منتجات Palama", "نظّم ملفاتك مع Co-Worker، وقارن بين المصادر مع Palama Browser، وخطّط ليومك مع Milo."],
       "/browser": ["المتصفح", "Palama Browser متصفح بمساعد ذكاء اصطناعي مدمج", "تصفّح الويب باستخدام Chromium وافتح المساعد في اللوحة الجانبية لتلخيص الصفحات ومقارنة المعلومات في جداول Markdown. يتشارك المتصفح وCo-Worker حصة الاستخدام نفسها."],
       "/download": ["التنزيل", "تنزيل Palama Co-Worker لنظام Windows", "ثبّت مساعد سطح المكتب من Microsoft Store وابدأ بمهمة صغيرة مثل مقارنة ملفين أو تلخيص ملاحظات مشروع."],
       "/use-cases": ["أمثلة", "أربع مهام يمكنك أتمتتها مع Palama", "ابدأ بأحد الطلبات التالية وحدّد الملفات أو الصفحات المطلوبة وشكل النتيجة التي تريد مراجعتها."],
@@ -26,7 +26,7 @@ export const marketing: Record<Exclude<Language, "en">, Copy> = {
   es: {
     pages: {
       "/": ["Inicio", "Asistente de IA para el escritorio y el navegador en Windows", "Describe tu objetivo. Palama trabaja con tus aplicaciones, archivos, navegador y terminal para completar tareas de varios pasos en un mismo espacio."],
-      "/products": ["Productos", "Herramientas de IA de Palama para Windows", "Elige Co-Worker para trabajar entre aplicaciones y archivos locales, o Palama Browser para investigar y comparar información en la web."],
+      "/products": ["Productos", "Descubre los productos de Palama", "Organiza tus archivos con Co-Worker, compara fuentes con Palama Browser y planifica tu día con Milo."],
       "/browser": ["Navegador", "Palama Browser, un navegador con IA integrada", "Explora la web con Chromium. Resume páginas y compara datos en tablas Markdown desde el panel lateral. El navegador comparte tu cuota de uso con Co-Worker."],
       "/download": ["Descargar", "Descarga Palama Co-Worker para Windows", "Instala el asistente de escritorio desde Microsoft Store. Empieza con una tarea sencilla, como comparar dos archivos o resumir las notas de un proyecto."],
       "/use-cases": ["Ejemplos", "Cuatro tareas que puedes automatizar con Palama", "Prueba estas instrucciones con tus propios datos. Indica qué archivos o páginas consultar y en qué formato quieres revisar el resultado."],
@@ -41,7 +41,7 @@ export const marketing: Record<Exclude<Language, "en">, Copy> = {
   zh: {
     pages: {
       "/": ["首页", "适用于 Windows 桌面和浏览器的 AI 助手", "用自然语言描述目标，Palama 就能在同一个工作区中协调应用、文件、浏览器和终端，逐步完成任务。"],
-      "/products": ["产品", "探索 Palama 的 Windows AI 工具", "需要跨应用处理本地文件时，可以使用 Co-Worker。如果主要工作是在线查找和对比资料，可以选择 Palama Browser。"],
+      "/products": ["产品", "探索 Palama 产品", "用 Co-Worker 整理文件，用 Palama Browser 对比资料，用 Milo 安排日程。"],
       "/browser": ["浏览器", "Palama Browser 内置 AI 助手的浏览器", "在基于 Chromium 的浏览器中打开侧边栏，即可总结网页内容，并用 Markdown 表格对比信息。浏览器与 Co-Worker 共享使用额度。"],
       "/download": ["下载", "下载 Windows 版 Palama Co-Worker", "从 Microsoft Store 安装桌面 AI 助手。可以先尝试比较两个文件，或整理项目笔记。"],
       "/use-cases": ["使用示例", "用 Palama 自动完成四类日常任务", "试试下面的指令。指定要查看的文件或网页，并说明希望以何种格式检查结果。"],
@@ -56,7 +56,7 @@ export const marketing: Record<Exclude<Language, "en">, Copy> = {
   ja: {
     pages: {
       "/": ["ホーム", "Windows のデスクトップとブラウザで使える AI アシスタント", "やりたいことを言葉で伝えると、Palama がアプリ、ファイル、ブラウザ、ターミナルを一つの作業環境で連携させ、複数の手順を進めます。"],
-      "/products": ["製品", "Windows 向け Palama の AI ツール", "アプリをまたいでローカルファイルを扱うなら Co-Worker、ウェブでの調査や情報の比較には Palama Browser が便利です。"],
+      "/products": ["製品", "Palama の製品を見る", "Co-Worker でファイルを整理し、Palama Browser で情報を比較。毎日の予定は Milo と一緒に立てましょう。"],
       "/browser": ["ブラウザ", "AI アシスタント搭載の Palama Browser", "Chromium ベースのブラウザでサイドパネルを開き、ウェブページを要約したり、Markdown の表で情報を比較したりできます。利用枠は Co-Worker と共通です。"],
       "/download": ["ダウンロード", "Windows 版 Palama Co-Worker をダウンロード", "Microsoft Store からデスクトップ用 AI アシスタントをインストールできます。まずはファイルの比較やプロジェクトメモの要約を試してみましょう。"],
       "/use-cases": ["活用例", "Palama で自動化できる日常業務の例 4 選", "以下の指示例を参考に、対象のファイルやページと、結果を確認したい形式を指定してください。"],

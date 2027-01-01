@@ -4,6 +4,4 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function AuthLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return children;
-}
+export { default } from "../_account/Layout";

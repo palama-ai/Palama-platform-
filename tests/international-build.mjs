@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 const read = file => readFileSync(".next/server/" + file, "utf8");
 const sitemap = read("app/sitemap.xml.body");
 const origin = "https://www.palamalab.com";
-for (const section of ["", "/products", "/download", "/browser", "/pricing", "/use-cases", "/company", "/contact"]) {
+for (const section of ["", "/products", "/download", "/browser", "/pricing", "/use-cases", "/company", "/company/about", "/news", "/contact", "/contact/sales"]) {
   const titles = new Set();
   for (const lang of ["en", "es", "ar", "zh", "ja"]) {
     const path = lang === "en" ? section || "/" : "/" + lang + section;
@@ -22,4 +22,4 @@ for (const section of ["", "/products", "/download", "/browser", "/pricing", "/u
   }
   assert.equal(titles.size, 5, section);
 }
-console.log("Checked all 40 localized pages.");
+console.log("Checked all 55 localized pages.");

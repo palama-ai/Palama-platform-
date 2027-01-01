@@ -49,7 +49,7 @@ function resolveBrowserCallbackBase(raw: string | null): string {
  */
 export default function BrowserAuthPage() {
   return (
-    <Suspense fallback={<div style={{ minHeight: "100vh", background: "#000000" }} />}>
+    <Suspense fallback={<div style={{ minHeight: "100vh", background: "#f7f4ef" }} />}>
       <BrowserAuthContent />
     </Suspense>
   );
@@ -217,10 +217,7 @@ function BrowserAuthContent() {
   };
 
   return (
-    <AuthSplitShell
-      quote="One quiet co-worker inside every tab you open."
-      caption="Sign in once with your Palama account — sharing your models and weekly quota across Palama Browser and Co-Worker."
-    >
+    <AuthSplitShell pairing>
       <div>
         <div
           style={{
@@ -231,7 +228,7 @@ function BrowserAuthContent() {
             fontWeight: 600,
             letterSpacing: "0.12em",
             textTransform: "uppercase",
-            color: "#8b8b93",
+            color: "#51586b",
             marginBottom: 10,
           }}
         >
@@ -272,9 +269,9 @@ function BrowserAuthContent() {
             gap: 10,
             padding: "14px 16px",
             borderRadius: 12,
-            border: "1px solid rgba(255,255,255,0.1)",
-            background: "rgba(255,255,255,0.03)",
-            color: "#d4d4d8",
+            border: "1px solid rgba(20,24,39,0.1)",
+            background: "rgba(76,99,245,0.03)",
+            color: "#192243",
             fontSize: "0.9rem",
           }}
         >
@@ -323,8 +320,8 @@ function BrowserAuthContent() {
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <div
             style={{
-              borderTop: "1px solid rgba(255,255,255,0.1)",
-              borderBottom: "1px solid rgba(255,255,255,0.1)",
+              borderTop: "1px solid rgba(20,24,39,0.1)",
+              borderBottom: "1px solid rgba(20,24,39,0.1)",
               padding: "4px 0",
             }}
           >
@@ -335,14 +332,14 @@ function BrowserAuthContent() {
                 alignItems: "center",
                 gap: 12,
                 padding: "10px 0",
-                borderBottom: "1px solid rgba(255,255,255,0.06)",
+                borderBottom: "1px solid rgba(76,99,245,0.06)",
                 fontSize: "0.86rem",
               }}
             >
-              <span style={{ color: "#71717a" }}>Account</span>
+              <span style={{ color: "#51586b" }}>Account</span>
               <span
                 style={{
-                  color: "#ffffff",
+                  color: "#141827",
                   fontWeight: 500,
                   wordBreak: "break-all",
                   textAlign: "right",
@@ -358,12 +355,12 @@ function BrowserAuthContent() {
                 alignItems: "center",
                 gap: 12,
                 padding: "10px 0",
-                borderBottom: usedPercent !== null ? "1px solid rgba(255,255,255,0.06)" : "none",
+                borderBottom: usedPercent !== null ? "1px solid rgba(76,99,245,0.06)" : "none",
                 fontSize: "0.86rem",
               }}
             >
-              <span style={{ color: "#71717a" }}>Status</span>
-              <span style={{ color: "#f4f4f5", fontWeight: 500 }}>
+              <span style={{ color: "#51586b" }}>Status</span>
+              <span style={{ color: "#141827", fontWeight: 500 }}>
                 {isApproved ? "Authorized" : "Access unverified"}
               </span>
             </div>
@@ -378,8 +375,8 @@ function BrowserAuthContent() {
                   fontSize: "0.86rem",
                 }}
               >
-                <span style={{ color: "#71717a" }}>Weekly Quota</span>
-                <span style={{ color: "#f4f4f5", fontWeight: 500 }}>{usedPercent}% used</span>
+                <span style={{ color: "#51586b" }}>Weekly Quota</span>
+                <span style={{ color: "#141827", fontWeight: 500 }}>{usedPercent}% used</span>
               </div>
             )}
           </div>
@@ -397,7 +394,7 @@ function BrowserAuthContent() {
             style={{
               background: "transparent",
               border: "none",
-              color: "#71717a",
+              color: "#51586b",
               fontSize: "0.84rem",
               cursor: "pointer",
               display: "inline-flex",
@@ -424,8 +421,8 @@ function BrowserAuthContent() {
               height: 44,
               padding: "0 16px 0 12px",
               borderRadius: 9999,
-              border: "1px solid rgba(255,255,255,0.14)",
-              background: "rgba(255,255,255,0.04)",
+              border: "1px solid rgba(20,24,39,0.14)",
+              background: "rgba(76,99,245,0.04)",
               width: "fit-content",
             }}
           >
@@ -434,8 +431,8 @@ function BrowserAuthContent() {
                 width: 20,
                 height: 20,
                 borderRadius: 9999,
-                background: "#ffffff",
-                color: "#09090b",
+                background: "#141827",
+                color: "#fff",
                 display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -443,7 +440,7 @@ function BrowserAuthContent() {
             >
               <Check size={12} strokeWidth={2.5} />
             </span>
-            <span style={{ fontSize: "0.88rem", color: "#f4f4f5", fontWeight: 500 }}>
+            <span style={{ fontSize: "0.88rem", color: "#141827", fontWeight: 500 }}>
               Session handed off to browser app
             </span>
           </div>

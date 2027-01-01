@@ -1,9 +1,12 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import type { MiloWaitlistStats } from "@/lib/milo-waitlist.server";
+import Link from "next/link";
+import React, { useState, useEffect } from "react";
 import {
   Activity,
   Cpu,
+  ListChecks,
   RefreshCcw,
   Search,
   ShieldCheck,
@@ -21,6 +24,7 @@ interface ModelItem {
 }
 
 interface AdminStats {
+  miloWaitlist: MiloWaitlistStats | null;
   totalUsers: number;
   totalComputers: number;
   activeComputers: number;
@@ -36,49 +40,54 @@ export default function AdminDashboardView() {
   const [selectedProvider, setSelectedProvider] = useState<string>("all");
   const [isLoadingModels, setIsLoadingModels] = useState(true);
 
-  const fetchMetrics = useCallback(async () => {
-    setLoadingStats(true);
-    try {
-      const res = await fetch("/api/admin/stats", { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setStats({
+  const [refresh, setRefresh] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const load = async (url: string) => {
+      const response = await fetch(url, { cache: "no-store", signal });
+      if (!response.ok) throw new Error("Dashboard request failed");
+      return response.json();
+    };
+
+    load("/api/admin/stats")
+      .then((data: AdminStats) => {
+        if (!signal.aborted) setStats({
+          miloWaitlist: data.miloWaitlist ?? null,
           totalUsers: data.totalUsers ?? 0,
           totalComputers: data.totalComputers ?? 0,
           activeComputers: data.activeComputers ?? 0,
           weeklyRequests: data.weeklyRequests ?? 0,
         });
-      }
-    } catch (e) {
-      console.error("Failed to fetch real admin stats:", e);
-    } finally {
-      setLoadingStats(false);
-    }
-  }, []);
+      })
+      .catch(error => {
+        if (!signal.aborted) console.error("Failed to fetch admin stats", error);
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoadingStats(false);
+      });
 
-  const fetchModels = useCallback(async () => {
-    setIsLoadingModels(true);
-    try {
-      const res = await fetch("/api/models", { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setModels(Array.isArray(data.models) ? data.models : []);
-      }
-    } catch (e) {
-      console.error("Failed to fetch models catalog:", e);
-    } finally {
-      setIsLoadingModels(false);
-    }
-  }, []);
+    load("/api/models")
+      .then(data => {
+        if (!signal.aborted) setModels(Array.isArray(data.models) ? data.models : []);
+      })
+      .catch(error => {
+        if (!signal.aborted) console.error("Failed to fetch models catalog", error);
+      })
+      .finally(() => {
+        if (!signal.aborted) setIsLoadingModels(false);
+      });
+
+    return () => controller.abort();
+  }, [refresh]);
 
   const refreshAll = () => {
-    fetchMetrics();
-    fetchModels();
+    setLoadingStats(true);
+    setIsLoadingModels(true);
+    setStats(null);
+    setRefresh(value => value + 1);
   };
-
-  useEffect(() => {
-    refreshAll();
-  }, [fetchMetrics, fetchModels]);
 
   const filteredModels = models.filter((model) => {
     const q = searchQuery.toLowerCase();
@@ -117,7 +126,7 @@ export default function AdminDashboardView() {
       <style>{`
         .pa-stats {
           display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
+          grid-template-columns: repeat(4, minmax(0, 1fr));
           gap: 14px;
           margin-bottom: 26px;
         }
@@ -268,6 +277,7 @@ export default function AdminDashboardView() {
         <button
           type="button"
           onClick={refreshAll}
+          disabled={isRefreshing}
           style={{
             height: 38,
             padding: "0 16px",
@@ -304,10 +314,25 @@ export default function AdminDashboardView() {
             <Users size={14} />
           </div>
           <div style={{ fontSize: "1.85rem", fontWeight: 600, letterSpacing: "-0.04em", color: "#ffffff" }}>
-            {loadingStats || !stats ? "..." : stats.totalUsers.toLocaleString()}
+            {loadingStats ? "..." : stats?.totalUsers.toLocaleString() ?? "—"}
           </div>
           <div style={{ fontSize: "0.76rem", color: "#71717a" }}>
             Accounts in Supabase Auth
+          </div>
+        </div>
+
+        <div className="pa-card" aria-live="polite">
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", color: "#bfc8ff", fontSize: "0.78rem" }}>
+            <span>Milo waitlist</span>
+            <ListChecks size={16} aria-hidden="true" />
+          </div>
+          <div style={{ fontSize: "1.85rem", fontWeight: 600, letterSpacing: "-0.04em" }}>
+            {loadingStats ? "..." : stats?.miloWaitlist?.total.toLocaleString() ?? "—"}
+          </div>
+          <div style={{ fontSize: "0.76rem", color: "#a1a1aa" }}>
+            {loadingStats ? "Loading signups..." : stats?.miloWaitlist
+              ? `+${stats.miloWaitlist.last7Days.toLocaleString()} in the last 7 days`
+              : "Count unavailable. Try refreshing."}
           </div>
         </div>
 
@@ -325,7 +350,7 @@ export default function AdminDashboardView() {
             <Activity size={14} />
           </div>
           <div style={{ fontSize: "1.85rem", fontWeight: 600, letterSpacing: "-0.04em", color: "#ffffff" }}>
-            {loadingStats || !stats ? "..." : stats.weeklyRequests.toLocaleString()}
+            {loadingStats ? "..." : stats?.weeklyRequests.toLocaleString() ?? "—"}
           </div>
           <div style={{ fontSize: "0.76rem", color: "#71717a" }}>
             Logged requests since Mon UTC
@@ -346,9 +371,7 @@ export default function AdminDashboardView() {
             <Cpu size={14} />
           </div>
           <div style={{ fontSize: "1.85rem", fontWeight: 600, letterSpacing: "-0.04em", color: "#ffffff" }}>
-            {loadingStats || !stats
-              ? "..."
-              : `${stats.activeComputers} / ${stats.totalComputers}`}
+            {loadingStats ? "..." : stats ? `${stats.activeComputers} / ${stats.totalComputers}` : "—"}
           </div>
           <div style={{ fontSize: "0.76rem", color: "#71717a" }}>
             {isLoadingModels
@@ -358,7 +381,7 @@ export default function AdminDashboardView() {
         </div>
       </div>
 
-      <a href="/admin/safety" style={{ display: "inline-block", padding: "12px 0", color: "#98bbff" }}>Safety review and appeals →</a>
+      <Link href="/admin/safety" style={{ display: "inline-block", padding: "12px 0", color: "#98bbff" }}>Safety review and appeals →</Link>
       {/* Live Models Catalog (Read-only verified inventory) */}
       <section className="pa-panel">
         <div

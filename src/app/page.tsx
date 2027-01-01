@@ -5,7 +5,7 @@ export const metadata = {
   ...sitePageMetadata({
     title: homeCopy.en.title,
     description: homeCopy.en.intro,
-    image: "/lab/gallery.webp",
+    image: "/brand/marrakech.webp",
     path: "/",
   }),
   verification: {

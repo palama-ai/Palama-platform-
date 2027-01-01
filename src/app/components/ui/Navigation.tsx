@@ -1,4 +1,5 @@
 "use client";
+import { isDarnaPage as usesDarna } from "@/lib/darna-pages";
 import LanguageMenu from "@/lib/LanguageMenu";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -72,6 +73,7 @@ const navStructure: NavItem[] = [
       title: "More",
       links: [
         { label: "For Teams", href: "/use-cases#teams" },
+        { label: "At Home with Milo", href: "/use-cases#home" },
         { label: "All Use Cases", href: "/use-cases" },
       ]
     }
@@ -205,7 +207,7 @@ export function Navigation() {
   };
 
   const getLogoSuffix = () => {
-    if (!pathname || pathname === "/") return "LAB";
+    if (!pathname || usesDarna(pathname)) return "LAB";
     if (pathname.startsWith("/download")) return "Co-Worker";
     if (pathname === "/milo") return "Milo";
     if (pathname.startsWith("/products")) return "Products";
@@ -224,7 +226,8 @@ export function Navigation() {
   const activeItem = navStructure.find(n => n.label === activeDropdown);
   const isAccountArea = pathname.startsWith("/platform") || pathname.startsWith("/dashboard");
   const showMarketingNav = !accountEmail || !isAccountArea;
-  const isLightHeroNav = (pathname === "/" || pathname === "/products") && !scrolled && !activeDropdown && !mobileMenuOpen;
+  const isDarnaPage = usesDarna(pathname);
+  const isLightHeroNav = isDarnaPage;
 
   if (pathname && (pathname.startsWith("/dashboard") || pathname.startsWith("/onboarding") || pathname.startsWith("/auth") || pathname.startsWith("/admin"))) {
     return null;
@@ -234,16 +237,23 @@ export function Navigation() {
     <>
       <header
         style={{
+          fontFamily: isDarnaPage ? '"Darna Nunito", "Darna Alexandria", sans-serif' : undefined,
           position: "fixed",
           top: 0,
           left: 0,
           right: 0,
           zIndex: 100,
-          background: scrolled || activeDropdown || mobileMenuOpen ? "#000" : "transparent",
-          borderBottom: scrolled || activeDropdown || mobileMenuOpen
-            ? "1px solid rgba(255, 255, 255, 0.1)"
-            : "1px solid transparent",
-          transition: "background 0.25s, border-color 0.25s, color 0.25s",
+          background: isDarnaPage
+            ? "rgba(247, 244, 239, 0.94)"
+            : scrolled || activeDropdown || mobileMenuOpen ? "#000" : "transparent",
+          borderBottom: isDarnaPage
+            ? "1px solid rgba(20, 24, 39, 0.08)"
+            : scrolled || activeDropdown || mobileMenuOpen
+              ? "1px solid rgba(255, 255, 255, 0.1)"
+              : "1px solid transparent",
+          backdropFilter: isDarnaPage ? "blur(18px)" : undefined,
+          WebkitBackdropFilter: isDarnaPage ? "blur(18px)" : undefined,
+          transition: "background 0.25s, border-color 0.25s, color 0.25s, backdrop-filter 0.25s",
         }}
         onMouseLeave={() => setActiveDropdown(null)}
       >
@@ -264,10 +274,16 @@ export function Navigation() {
                 flexShrink: 0,
               }}
             >
-              <img src={isLightHeroNav ? "/logo-light.png" : "/logo.png"} alt="Palama" width={28} height={28} style={{ objectFit: "contain", display: "block", flexShrink: 0 }} />
-              <span className="nav-brand-wordmark" style={{ fontWeight: 600, letterSpacing: "-0.02em", fontSize: "clamp(1.02rem, 3vw, 1.2rem)", whiteSpace: "nowrap" }}>
-                PALAMA{logoSuffix && <span style={{ fontWeight: 400, marginLeft: 7, color: isLightHeroNav ? "rgba(13,13,16,0.65)" : "rgba(255,255,255,0.7)" }}>{logoSuffix}</span>}
-              </span>
+              {isDarnaPage ? (
+                <img src="/brand/darna.svg" alt="PalamaLab" width={156} height={40} style={{ width: 156, height: 40, objectFit: "contain", display: "block", flexShrink: 0 }} />
+              ) : (
+                <>
+                  <img src={isLightHeroNav ? "/logo-light.png" : "/logo.png"} alt="Palama" width={28} height={28} style={{ objectFit: "contain", display: "block", flexShrink: 0 }} />
+                  <span className="nav-brand-wordmark" style={{ fontWeight: 600, letterSpacing: "-0.02em", fontSize: "clamp(1.02rem, 3vw, 1.2rem)", whiteSpace: "nowrap" }}>
+                    PALAMA{logoSuffix && <span style={{ fontWeight: 400, marginLeft: 7, color: isLightHeroNav ? "rgba(13,13,16,0.65)" : "rgba(255,255,255,0.7)" }}>{logoSuffix}</span>}
+                  </span>
+                </>
+              )}
             </Link>
 
             <nav className="nav-desktop-only" style={{ display: "flex", gap: 12, alignItems: "center", height: "100%" }}>

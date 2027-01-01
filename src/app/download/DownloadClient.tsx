@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { preload } from "react-dom";
+import Image from "next/image";
+import brand from "@/lib/Product.module.css";
 import Answer from "../components/ui/Answer";
 import Link from "next/link";
-import { motion } from "framer-motion";
+
 import {
   ArrowUpRight,
   Check,
@@ -72,83 +73,19 @@ const WORKFLOW_MODES = [
 ] as const;
 
 export default function DownloadPage() {
-  preload("/download-hero-bg.webp", { as: "image", fetchPriority: "high" });
-  preload("/palama-app-showcase.webp", { as: "image", fetchPriority: "high" });
   const [selectedPlatform, setSelectedPlatform] = useState<"windows" | "macos">("windows");
   const [activeMode, setActiveMode] = useState<string>("execution");
   const currentMode = WORKFLOW_MODES.find((m) => m.id === activeMode) || WORKFLOW_MODES[0];
 
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        background: "#000000",
-        color: "#ededed",
-        fontFamily: "var(--font-geist-sans), 'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
-      }}
-    >
+    <div className={brand.page}>
       <style>{`
-        .cx-top-stage {
-          position: relative;
-          width: 100%;
-          overflow: hidden;
-        }
-        .cx-hero-backdrop {
-          position: absolute;
-          inset: 0 0 auto 0;
-          height: min(740px, 92vh);
-          pointer-events: none;
-          z-index: 0;
-          overflow: hidden;
-          mask-image: linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.85) 50%, rgba(0,0,0,0) 100%);
-          -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.85) 50%, rgba(0,0,0,0) 100%);
-        }
-        .cx-hero-backdrop img {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-          object-position: center top;
-          opacity: 0.72;
-          display: block;
-        }
-        .cx-hero-backdrop::after {
-          content: "";
-          position: absolute;
-          inset: 0;
-          background:
-            radial-gradient(ellipse 75% 65% at 50% 34%, rgba(0,0,0,0.42) 0%, rgba(0,0,0,0.18) 65%, rgba(0,0,0,0.65) 100%),
-            linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.12) 32%, rgba(0,0,0,0.75) 78%, #000000 100%);
-        }
         .cx-wrap {
           max-width: 1120px;
           margin: 0 auto;
           padding: 0 24px;
           position: relative;
           z-index: 2;
-        }
-        .cx-hero {
-          padding-top: calc(var(--nav-height) + 84px);
-          padding-bottom: 52px;
-          text-align: center;
-          position: relative;
-          z-index: 2;
-        }
-        .cx-h1 {
-          font-size: clamp(2.5rem, 5.4vw, 4.35rem);
-          font-weight: 600;
-          letter-spacing: -0.045em;
-          line-height: 1.03;
-          color: #ffffff;
-          max-width: 780px;
-          margin: 0 auto 20px;
-        }
-        .cx-lead {
-          font-size: clamp(1rem, 1.4vw, 1.15rem);
-          color: #a1a1aa;
-          line-height: 1.6;
-          max-width: 560px;
-          margin: 0 auto 32px;
-          font-weight: 400;
         }
         .cx-cta-row {
           display: flex;
@@ -175,7 +112,7 @@ export default function DownloadPage() {
           border-radius: 9999px;
           border: none;
           background: transparent;
-          color: #a1a1aa;
+          color: #414960;
           font-size: 0.88rem;
           font-weight: 500;
           cursor: pointer;
@@ -187,7 +124,7 @@ export default function DownloadPage() {
           color: #09090b;
         }
         .cx-os-tab:hover:not(.active) {
-          color: #ffffff;
+          color: #141827;
         }
         .cx-showcase {
           margin: 12px auto 88px;
@@ -229,7 +166,7 @@ export default function DownloadPage() {
           border-radius: 9999px;
           border: 1px solid rgba(255,255,255,0.1);
           background: rgba(255,255,255,0.02);
-          color: #a1a1aa;
+          color: #414960;
           font-size: 0.88rem;
           font-weight: 500;
           cursor: pointer;
@@ -239,11 +176,11 @@ export default function DownloadPage() {
         .cx-mode-btn.active {
           background: #ffffff;
           color: #09090b;
-          border-color: #ffffff;
+          border-color: #141827;
         }
         .cx-mode-btn:hover:not(.active) {
           border-color: rgba(255,255,255,0.24);
-          color: #ffffff;
+          color: #141827;
         }
         .cx-mode-panel {
           display: grid;
@@ -257,12 +194,12 @@ export default function DownloadPage() {
           font-weight: 600;
           letter-spacing: -0.03em;
           line-height: 1.18;
-          color: #ffffff;
+          color: #141827;
           margin: 0 0 14px;
         }
         .cx-mode-p {
           font-size: 0.96rem;
-          color: #a1a1aa;
+          color: #414960;
           line-height: 1.65;
           margin: 0;
         }
@@ -278,7 +215,7 @@ export default function DownloadPage() {
           align-items: flex-start;
           gap: 12px;
           font-size: 0.92rem;
-          color: #e4e4e7;
+          color: #141827;
           line-height: 1.45;
         }
         .cx-point-icon {
@@ -292,7 +229,7 @@ export default function DownloadPage() {
           justify-content: center;
           flex-shrink: 0;
           margin-top: 1px;
-          color: #ffffff;
+          color: #141827;
         }
         .cx-install-section {
           border-top: 1px solid rgba(255,255,255,0.08);
@@ -316,35 +253,7 @@ export default function DownloadPage() {
           gap: 24px;
           transition: transform 0.25s ease;
         }
-        .cx-card-art {
-          position: absolute;
-          inset: 0 0 auto 0;
-          height: 300px;
-          pointer-events: none;
-          z-index: 0;
-          overflow: hidden;
-          mask-image: radial-gradient(ellipse 92% 84% at 50% 24%, rgba(0,0,0,1) 24%, rgba(0,0,0,0.68) 60%, rgba(0,0,0,0) 100%);
-          -webkit-mask-image: radial-gradient(ellipse 92% 84% at 50% 24%, rgba(0,0,0,1) 24%, rgba(0,0,0,0.68) 60%, rgba(0,0,0,0) 100%);
-        }
-        .cx-card-art img {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-          object-position: center top;
-          opacity: 0.9;
-          display: block;
-          transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
-        }
-        .cx-platform-card:hover .cx-card-art img {
-          transform: scale(1.04);
-          opacity: 1;
-        }
-        .cx-card-art::after {
-          content: "";
-          position: absolute;
-          inset: 0;
-          background: linear-gradient(180deg, rgba(0,0,0,0.05) 0%, rgba(0,0,0,0.38) 64%, #000000 100%);
-        }
+
         .cx-card-inner {
           position: relative;
           z-index: 1;
@@ -359,7 +268,7 @@ export default function DownloadPage() {
           font-size: 0.78rem;
           font-weight: 500;
           letter-spacing: 0.04em;
-          color: #a1a1aa;
+          color: #414960;
           margin-left: auto;
         }
 
@@ -381,41 +290,18 @@ export default function DownloadPage() {
         }
         @media (max-width: 640px) {
           .cx-wrap { padding: 0 16px; }
-          .cx-hero { padding-top: calc(var(--nav-height) + 38px); padding-bottom: 34px; }
           .cx-showcase { border-radius: 14px; margin-bottom: 52px; }
           .cx-modes-wrap, .cx-install-section { padding: 48px 0 64px; }
           .cx-platform-card { padding: 155px 8px 16px; }
         }
       `}</style>
 
-      <div className="cx-top-stage">
-        <div className="cx-hero-backdrop" aria-hidden="true">
-          <img
-            src="/download-hero-bg.webp"
-            alt=""
-            width={1280}
-            height={714}
-            loading="eager"
-            fetchPriority="high"
-            decoding="sync"
-          />
-        </div>
-
-        <div className="cx-wrap">
-          {/* 01 HERO */}
-          <section className="cx-hero">
-          <motion.div
-            initial={false}
-            animate={{ opacity: 1, y: 0 }}
-          >
-            <h1 className="cx-h1">
-              Download Palama Co-Worker for Windows
-            </h1>
-
-            <p className="cx-lead">
-              Use an AI desktop assistant to organize files, fill out forms and work across Windows apps from one conversation.
-            </p>
-
+      <div>
+        <section className={brand.hero}>
+          <div>
+            <div className={brand.eyebrow}>Desktop agent for Windows</div>
+            <h1>Palama <span>Co-Worker</span></h1>
+            <p>Turn a folder of receipts into a spreadsheet, fill in forms or organize your files. Just describe the task.</p>
             <div className="cx-cta-row">
               {selectedPlatform === "windows" ? (
                 <MicrosoftStoreBadge size="lg" />
@@ -432,7 +318,7 @@ export default function DownloadPage() {
                     background: "#ffffff",
                     color: "#09090b",
                     fontSize: "0.94rem",
-                    fontWeight: 600,
+                    fontWeight: 850,
                     textDecoration: "none",
                   }}
                 >
@@ -467,8 +353,10 @@ export default function DownloadPage() {
                 </button>
               </div>
             </div>
-          </motion.div>
+          </div>
+          <Image className={brand.art} src="/brand/desk.webp" alt="" width={1536} height={1024} priority />
         </section>
+        <div className="cx-wrap">
 
         {/* 02 FULL-WIDTH DESKTOP SHOWCASE */}
         <div className="cx-showcase" style={{ aspectRatio: "16 / 9" }}>
@@ -485,7 +373,7 @@ export default function DownloadPage() {
 
         {/* 03 — INTERACTIVE WORKFLOW PILLARS */}
         <section className="cx-modes-wrap">
-          <div className="cx-section-label">Built for desktop execution</div>
+          <div className="cx-section-label">What can Co-Worker do?</div>
 
           <div className="cx-modes-tabs" role="tablist">
             {WORKFLOW_MODES.map((m) => (
@@ -526,7 +414,7 @@ export default function DownloadPage() {
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 16, marginBottom: 32 }}>
             <div>
               <div className="cx-section-label">Get the app</div>
-              <h2 style={{ fontSize: "clamp(1.75rem, 3.4vw, 2.5rem)", fontWeight: 600, letterSpacing: "-0.035em", margin: 0, color: "#ffffff" }}>
+              <h2 style={{ fontSize: "clamp(1.75rem, 3.4vw, 2.5rem)", fontWeight: 850, letterSpacing: "-0.035em", margin: 0, color: "#141827" }}>
                 Choose your platform
               </h2>
             </div>
@@ -536,7 +424,7 @@ export default function DownloadPage() {
                 display: "inline-flex",
                 alignItems: "center",
                 gap: 6,
-                color: "#a1a1aa",
+                color: "#414960",
                 fontSize: "0.88rem",
                 textDecoration: "none",
               }}
@@ -549,28 +437,19 @@ export default function DownloadPage() {
           <div className="cx-install-grid">
             {/* Windows Stage */}
             <div className="cx-platform-card">
-              <div className="cx-card-art" aria-hidden="true">
-                <img
-                  src="/windows-card-bg.webp"
-                  alt=""
-                  width={880}
-                  height={491}
-                  loading="eager"
-                  decoding="async"
-                />
-              </div>
+
 
               <div className="cx-card-inner">
                 <div className="cx-os-heading">
-                  <span style={{ color: "#60cdff", display: "inline-flex", filter: "drop-shadow(0 4px 16px rgba(96,205,255,0.35))" }}>
+                  <span style={{ color: "#354ccc", display: "inline-flex", filter: "drop-shadow(0 4px 16px rgba(96,205,255,0.35))" }}>
                     <WindowsVectorIcon size={32} />
                   </span>
-                  <h3 style={{ fontSize: "1.65rem", fontWeight: 600, letterSpacing: "-0.03em", margin: 0, color: "#ffffff" }}>
+                  <h3 style={{ fontSize: "1.65rem", fontWeight: 850, letterSpacing: "-0.03em", margin: 0, color: "#141827" }}>
                     Windows
                   </h3>
                   <span className="cx-os-meta">Windows 10 &amp; 11</span>
                 </div>
-                <p style={{ fontSize: "0.95rem", color: "#a1a1aa", lineHeight: 1.55, margin: 0 }}>
+                <p style={{ fontSize: "0.95rem", color: "#414960", lineHeight: 1.55, margin: 0 }}>
                   Native 64-bit desktop app, verified on the Microsoft Store.
                 </p>
               </div>
@@ -580,7 +459,7 @@ export default function DownloadPage() {
                 {WINDOWS_URL && (
                   <a
                     href={WINDOWS_URL}
-                    style={{ fontSize: "0.84rem", color: "#a1a1aa", textDecoration: "underline" }}
+                    style={{ fontSize: "0.84rem", color: "#414960", textDecoration: "underline" }}
                   >
                     Direct installer
                   </a>
@@ -590,28 +469,19 @@ export default function DownloadPage() {
 
             {/* macOS preview */}
             <div className="cx-platform-card">
-              <div className="cx-card-art" aria-hidden="true">
-                <img
-                  src="/macos-card-bg.webp"
-                  alt=""
-                  width={880}
-                  height={491}
-                  loading="eager"
-                  decoding="async"
-                />
-              </div>
+
 
               <div className="cx-card-inner">
                 <div className="cx-os-heading">
-                  <span style={{ color: "#ffffff", display: "inline-flex", filter: "drop-shadow(0 4px 16px rgba(255,255,255,0.22))" }}>
+                  <span style={{ color: "#141827", display: "inline-flex", filter: "drop-shadow(0 4px 16px rgba(255,255,255,0.22))" }}>
                     <AppleVectorIcon size={33} />
                   </span>
-                  <h3 style={{ fontSize: "1.65rem", fontWeight: 600, letterSpacing: "-0.03em", margin: 0, color: "#ffffff" }}>
+                  <h3 style={{ fontSize: "1.65rem", fontWeight: 850, letterSpacing: "-0.03em", margin: 0, color: "#141827" }}>
                     macOS
                   </h3>
                   <span className="cx-os-meta">Coming soon</span>
                 </div>
-                <p style={{ fontSize: "0.95rem", color: "#a1a1aa", lineHeight: 1.55, margin: 0 }}>
+                <p style={{ fontSize: "0.95rem", color: "#414960", lineHeight: 1.55, margin: 0 }}>
                   Palama Co-Worker for Apple Silicon is in development.
                 </p>
               </div>

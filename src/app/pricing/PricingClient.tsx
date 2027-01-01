@@ -1,34 +1,16 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import CancelSubscription from "./CancelSubscription";
-import { NEW_PAID_SUBSCRIPTIONS_PAUSED, SUBSCRIPTION_PAUSE_MESSAGE } from "@/lib/subscription-pause";
-import Answer from "../components/ui/Answer";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
-import { Check, Loader2, ShieldCheck, Sparkles } from "lucide-react";
-
-type Cycle = "monthly" | "quarterly" | "annual" | "lifetime";
-
-type PlanPricingDto = {
-  cycle: Cycle;
-  amount_usd: number;
-  period_label: string;
-  note: string | null;
-  available: boolean;
-};
-
-type PlanDto = {
-  key: string;
-  name: string;
-  tagline: string;
-  is_paid: boolean;
-  badge: string | null;
-  features: string[];
-  pricing: PlanPricingDto[];
-  usage_multiplier: number;
-};
+import CancelSubscription from "./CancelSubscription";
+import { NEW_PAID_SUBSCRIPTIONS_PAUSED } from "@/lib/subscription-pause";
+import { localized, type Language } from "@/lib/locales";
+import { ArrowRight, Check, Info, Loader2, LockKeyhole, Plus, ShieldCheck } from "lucide-react";
+import type { PublicPlan as PlanDto } from "./catalog";
+import { displayPrice, type Cycle } from "./displayPrice";
+import { priceCopy } from "./prices";
+import PlanArt from "./PlanArt";
+import s from "./pricing.module.css";
 
 type CheckoutPlanDto = Partial<Record<Cycle, { planId: string; hostedUrl: string | null }>>;
 
@@ -98,8 +80,15 @@ type PaddleBrowser = {
   };
 };
 
+type Purchase = {
+  license?: { id?: string | number; license_key?: string; key?: string };
+  subscription?: { id?: string | number };
+};
+type FreemiusSdk = {
+  Checkout?: { configure: (config: Record<string, unknown>) => { open: (options: Record<string, unknown>) => void } };
+};
 declare global {
-  interface Window { Paddle?: PaddleBrowser }
+  interface Window { Paddle?: PaddleBrowser; FS?: FreemiusSdk }
 }
 
 let sdkPromise: Promise<boolean> | null = null;
@@ -109,7 +98,7 @@ let paddleCompleted: (() => void) | null = null;
 
 function loadFreemiusSdk(): Promise<boolean> {
   if (typeof window === "undefined") return Promise.resolve(false);
-  const existing = (window as any).FS?.Checkout;
+  const existing = window.FS?.Checkout;
   if (existing) return Promise.resolve(true);
   if (sdkPromise) return sdkPromise;
 
@@ -117,10 +106,10 @@ function loadFreemiusSdk(): Promise<boolean> {
     const script = document.createElement("script");
     script.src = FREEMIUS_SDK_URL;
     script.async = true;
-    script.onload = () => resolve(Boolean((window as any).FS?.Checkout));
+    script.onload = () => resolve(Boolean(window.FS?.Checkout));
     script.onerror = () => resolve(false);
     document.head.appendChild(script);
-    setTimeout(() => resolve(Boolean((window as any).FS?.Checkout)), 8000);
+    setTimeout(() => resolve(Boolean(window.FS?.Checkout)), 8000);
   });
   return sdkPromise;
 }
@@ -173,52 +162,15 @@ function loadPaddleSdk(
   return paddlePromise;
 }
 
-/** Billing cycles the user may pick for this plan (unavailable ones are hidden). */
-export function cycleOptionsFor(plan: PlanDto): PlanPricingDto[] {
-  return plan.pricing.filter((p) => p.available || !plan.is_paid);
-}
-
-export function activeCycleFor(plan: PlanDto, selected?: Cycle | null): Cycle {
-  const options = cycleOptionsFor(plan);
-  if (selected && options.some((p) => p.cycle === selected)) return selected;
-  return options[0]?.cycle ?? "monthly";
-}
-
-/**
- * Pricing shown for the selected cycle.
- *
- * NEVER undefined: when billing price ids are not configured yet, every
- * cycle comes back `available: false` and the option list is empty — falling
- * back to the first display price keeps the card rendering while the buy
- * button stays disabled. (This was a crash: `priceLabel(plan, undefined)`.)
- */
-export function resolveActivePricing(
-  plan: PlanDto,
-  selected?: Cycle | null
-): PlanPricingDto | null {
-  const activeCycle = activeCycleFor(plan, selected);
-  const options = cycleOptionsFor(plan);
-  return (
-    options.find((p) => p.cycle === activeCycle) || options[0] || plan.pricing[0] || null
-  );
-}
-
-export function priceLabel(plan: PlanDto, pricing: PlanPricingDto | null | undefined): string {
-  const shown = pricing ?? plan.pricing[0];
-  if (!plan.is_paid) return "Free";
-  if (!shown) return "$—";
-  return `$${shown.amount_usd}`;
-}
-
-export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[] }) {
-  const router = useRouter();
+export default function PricingClient({ initialPlans, lang = "en" }: { initialPlans: PlanDto[]; lang?: Language }) {
+  const copy = priceCopy[lang];
   const [status, setStatus] = useState<StatusDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [signedIn, setSignedIn] = useState(false);
   const [busyPlan, setBusyPlan] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [activating, setActivating] = useState(false);
-  const [planCycle, setPlanCycle] = useState<Record<string, Cycle>>({});
+  const [cycle, setCycle] = useState<Cycle>("monthly");
   const [cancelRequested, setCancelRequested] = useState(false);
   const [fromDesktop, setFromDesktop] = useState(false);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -228,6 +180,7 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
       const res = await fetch("/api/billing/status", { cache: "no-store" });
       if (res.status === 401) {
         setSignedIn(false);
+        setStatus(null);
         return null;
       }
       if (!res.ok) return null;
@@ -249,6 +202,10 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
     (async () => {
       const data = await refresh();
       if (cancelled) return;
+      const params = new URLSearchParams(window.location.search);
+      setCancelRequested(params.get("cancel") === "1");
+      setFromDesktop(params.get("from") === "desktop");
+      if (params.get("cycle") === "annual" || (!params.has("cycle") && data?.plan.cycle === "annual")) setCycle("annual");
       setLoading(false);
       if (!data) setStatus(null);
     })();
@@ -259,15 +216,17 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
     };
   }, [refresh]);
 
-  useEffect(() => {
-    setCancelRequested(new URLSearchParams(window.location.search).get("cancel") === "1");
-    setFromDesktop(new URLSearchParams(window.location.search).get("from") === "desktop");
-  }, []);
-
   const plans = status?.plans ?? initialPlans;
   const checkout = status?.checkout ?? null;
   const currentPlan = status?.plan ?? null;
   const paused = NEW_PAID_SUBSCRIPTIONS_PAUSED && !currentPlan?.active;
+  const loginLink = useCallback((period: Cycle, cancel = false) => {
+    const params = new URLSearchParams({ cycle: period });
+    if (fromDesktop) params.set("from", "desktop");
+    if (cancel) params.set("cancel", "1");
+    if (lang === "en") params.set("lang", "en");
+    return "/auth/login?next=" + encodeURIComponent(localized(lang, "/pricing") + "?" + params);
+  }, [lang, fromDesktop]);
 
   const claimAfterPurchase = useCallback(
     async (payload: {
@@ -299,14 +258,14 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
         const data = await refresh();
         if (data?.plan?.active && data.plan.key === planKey) {
           setActivating(false);
-          setNotice({ kind: "ok", text: `${planName} is active. Enjoy your new capacity!` });
+          setNotice({ kind: "ok", text: planName + " · " + copy.success });
           return;
         }
         if (attempts >= 12) {
           setActivating(false);
           setNotice({
             kind: "err",
-            text: "Your plan change has not been confirmed yet. If you completed payment, refresh this page shortly.",
+            text: copy.unconfirmed,
           });
           return;
         }
@@ -314,28 +273,27 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
       };
       void tick();
     },
-    [refresh]
+    [refresh, copy]
   );
 
   const startCheckout = useCallback(
     async (plan: PlanDto, cycle: Cycle) => {
       if (paused) {
-        setNotice({ kind: "err", text: SUBSCRIPTION_PAUSE_MESSAGE });
+        setNotice({ kind: "err", text: copy.pause });
         return;
       }
       if (!signedIn) {
         setNotice({
           kind: "err",
-          text: "Sign in first — your plan is linked to your Palama account.",
+          text: copy.login,
         });
         setTimeout(() => {
-          const next = `/pricing${fromDesktop ? "?from=desktop" : ""}`;
-          window.location.href = `/auth/login?next=${encodeURIComponent(next)}`;
+          window.location.href = loginLink(cycle);
         }, 900);
         return;
       }
       if (!checkout?.configured) {
-        setNotice({ kind: "err", text: "Online checkout is not configured yet." });
+        setNotice({ kind: "err", text: copy.checkoutError });
         return;
       }
 
@@ -352,10 +310,10 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
         if (!res.ok || !payload) {
           const reason = await res.json().catch(() => null);
           const message = reason?.code === "new_subscriptions_paused"
-            ? SUBSCRIPTION_PAUSE_MESSAGE
+            ? copy.pause
             : res.status === 409
-            ? "You already have an active subscription. Use Manage billing to change it."
-            : "We couldn’t start checkout. Please try again later or contact office@palamalab.com.";
+            ? copy.existing
+            : copy.checkoutError;
           setNotice({ kind: "err", text: message });
           return;
         }
@@ -389,7 +347,7 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
           });
           setNotice({
             kind: "ok",
-            text: `Complete the secure Paddle checkout. Your ${plan.name} access activates after Paddle confirms the subscription.`,
+            text: copy.paddle,
           });
           return;
         }
@@ -397,7 +355,7 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
         // Preferred: embedded Freemius checkout inside this page.
         if (checkout.embedded) {
           const ready = await loadFreemiusSdk();
-          const FS = (window as any).FS;
+          const FS = window.FS;
           if (ready && FS?.Checkout?.configure) {
             try {
               const instance = FS.Checkout.configure({
@@ -413,7 +371,7 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
               };
               // `success` is the documented completion callback; every other
               // key is harmless if the SDK ignores it.
-              options.success = (data: any) => {
+              options.success = (data: Purchase & { purchase?: Purchase }) => {
                 const license = data?.license || data?.purchase?.license || {};
                 const subscription = data?.subscription || data?.purchase?.subscription || {};
                 void claimAfterPurchase({
@@ -437,370 +395,159 @@ export default function PricingClient({ initialPlans }: { initialPlans: PlanDto[
           window.open(url, "_blank", "noopener,noreferrer");
           setNotice({
             kind: "ok",
-            text: `Complete your ${plan.name} purchase in the new tab. We activate your plan automatically once the payment is confirmed.`,
+            text: copy.hosted,
           });
           pollForActivation(plan.name, plan.key);
           return;
         }
-        setNotice({ kind: "err", text: "Checkout link unavailable. Please try again later." });
+        setNotice({ kind: "err", text: copy.checkoutError });
       } catch {
-        setNotice({ kind: "err", text: "Checkout could not be started. Please try again." });
+        setNotice({ kind: "err", text: copy.checkoutError });
       } finally {
         setBusyPlan(null);
       }
     },
-    [checkout, signedIn, claimAfterPurchase, pollForActivation, fromDesktop, paused]
+    [checkout, signedIn, claimAfterPurchase, pollForActivation, loginLink, copy, paused]
   );
 
   return (
-    <div style={{ minHeight: "100vh", background: "#000", color: "#ededed", fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }}>
-      <section style={{ padding: "calc(var(--nav-height) + 80px) 24px 24px", textAlign: "center", maxWidth: 780, margin: "0 auto" }}>
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
-          <div style={{ color: "#a1a1aa", fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", fontSize: "0.8rem", marginBottom: 18 }}>
-            Pricing
+    <div className={s.page} id="pricing" lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}>
+      <div className={s.wrap}>
+        <section className={s.intro} aria-labelledby="price-title">
+          <h1 id="price-title">{copy.title}<span>{copy.accent}</span></h1>
+          <p>{copy.intro}</p>
+          <div className={s.toggle} role="group" aria-label={copy.cycle}>
+            {(["monthly", "annual"] as const).map(period => (
+              <button type="button" key={period} aria-pressed={cycle === period}
+                disabled={!!busyPlan || activating} onClick={() => setCycle(period)}>
+                {copy[period]}
+              </button>
+            ))}
           </div>
-          <h1 style={{ fontSize: "clamp(2.2rem, 5vw, 3.2rem)", fontWeight: 700, letterSpacing: "-0.03em", margin: "0 0 14px", color: "#fff" }}>
-            Palama pricing and plans
-          </h1>
-          <p style={{ fontSize: "1.05rem", color: "#a1a1aa", margin: 0, lineHeight: 1.65 }}>
-            Compare the weekly AI usage included with Access, Flow and Prime.
+        </section>
+
+        {!loading && !signedIn && cancelRequested && (
+          <a className={s.signin} href={loginLink(cycle, true)}>{copy.signIn}</a>
+        )}
+        {currentPlan?.active && (
+          <section className={s.account}>
+            <div>
+              <strong>{copy.yourPlan} · <bdi>{currentPlan.name}</bdi></strong>
+              <p>
+                {status?.quota && !status.quota.unknown &&
+                  <span><bdi>{Math.round(status.quota.remaining_percent)}%</bdi> {copy.remaining}</span>}
+                {currentPlan.current_period_end && (
+                  <span>{currentPlan.auto_renew ? copy.renews : copy.ends} {new Date(currentPlan.current_period_end).toLocaleDateString(lang)}</span>
+                )}
+              </p>
+            </div>
+            <div className={s.manage}>
+              <CancelSubscription lang={lang} key={currentPlan.subscription_id} plan={currentPlan} portal={checkout?.portalUrl} refresh={refresh} />
+              <Link href="/dashboard">{copy.dashboard}</Link>
+              {checkout?.portalUrl && <a href={checkout.portalUrl} target="_blank" rel="noopener noreferrer">{copy.manage}</a>}
+            </div>
+          </section>
+        )}
+        {fromDesktop && !paused && <p className={s.message}>{copy.desktop}</p>}
+        {(notice || activating) && (
+          <div role="status" className={s.notice} data-kind={notice?.kind}>
+            {notice?.text}
+            {activating && <span><Loader2 size={16} className={s.spin} aria-hidden="true" /> {copy.activating}</span>}
+          </div>
+        )}
+
+        <section className={s.plans} aria-label={copy.title + copy.accent}>
+          {plans.map(plan => {
+            const price = displayPrice(plan, cycle);
+            const shortName = plan.name.replace(/^Palama /, "");
+            const selected = currentPlan?.key === plan.key;
+            const switching = currentPlan?.active && plan.is_paid && !selected;
+            const upgrade = switching && currentPlan.key === "flow" && plan.key === "prime" && checkout?.provider === "freemius";
+            const manage = switching && !upgrade;
+            const busy = busyPlan === plan.key;
+            const blocked = paused && plan.is_paid;
+            const canBuy = plan.is_paid && price.available && !blocked && (!signedIn || checkout?.configured);
+            const disabled = loading || !!busyPlan || activating || selected ||
+              (manage ? !checkout?.portalUrl : plan.is_paid ? !canBuy : signedIn);
+            const label = selected ? copy.current
+              : !plan.is_paid ? signedIn ? copy.included : copy.start
+              : manage ? checkout?.portalUrl ? copy.manage : currentPlan?.key === "prime" ? copy.included : copy.unavailable
+              : blocked ? copy.paused
+              : !canBuy ? copy.unavailable
+              : upgrade ? copy.upgrade : copy.choose + " " + shortName;
+
+            function choosePlan() {
+              if (disabled) return;
+              if (manage) {
+                if (checkout?.portalUrl) window.location.assign(checkout.portalUrl);
+              } else if (canBuy) {
+                void startCheckout(plan, cycle);
+              }
+            }
+
+            return (
+              <article className={s.plan} data-plan={plan.key} key={plan.key} aria-labelledby={"plan-" + plan.key}>
+                <div className={s.heading}>
+                  <div>
+                    {plan.badge && <span className={s.popular}>{copy.popular}</span>}
+                    <h2 id={"plan-" + plan.key} lang="en">{plan.name}</h2>
+                    <p>{copy[plan.key]}</p>
+                  </div>
+                  <PlanArt plan={plan.key} />
+                </div>
+                <div className={s.cost} aria-live="polite" aria-atomic="true">
+                  <div>
+                    <strong>{plan.is_paid ? <bdi dir="ltr">{price.monthly ?? "—"}</bdi> : copy.free}</strong>
+                    {plan.is_paid && price.monthly && <span>{copy.month}</span>}
+                  </div>
+                  <p>
+                    {!plan.is_paid ? copy.freeNote : !price.monthly ? copy.unavailable
+                      : price.total ? <>{copy.annualNote} <bdi dir="ltr">{price.total}</bdi>
+                        {price.saved && <span className={s.saving}>{copy.saving} <bdi dir="ltr">{price.saved}</bdi></span>}</>
+                      : copy.monthNote}
+                  </p>
+                </div>
+                <ul>
+                  <li><Check aria-hidden="true"/><span>{plan.is_paid ? <><bdi dir="ltr">{plan.usage_multiplier}×</bdi> {copy.capacity}</> : copy.base}</span></li>
+                  <li><Check aria-hidden="true"/><a href={localized(lang, "/download")}>Palama Co-Worker</a></li>
+                  <li><Check aria-hidden="true"/><a href={localized(lang, "/browser")}>Palama Browser</a></li>
+                  <li><Check aria-hidden="true"/><span>{plan.key === "access" ? copy.basic : plan.key === "flow" ? copy.daily : copy.intensive}</span></li>
+                </ul>
+                {!plan.is_paid && !signedIn && !busyPlan && !activating ? (
+                  <Link className={s.action} href="/auth/signup">{label}<ArrowRight size={18} aria-hidden="true" /></Link>
+                ) : (
+                  <button className={s.action} type="button" disabled={disabled}
+                    aria-describedby={blocked ? "subscription-pause" : undefined} onClick={choosePlan}>
+                    {busy && <Loader2 className={s.spin} size={17} aria-hidden="true" />}
+                    {blocked && <LockKeyhole size={16} aria-hidden="true" />}
+                    {label}
+                    {!disabled && <ArrowRight size={18} aria-hidden="true" />}
+                  </button>
+                )}
+                {canBuy && !selected && !manage &&
+                  <small>{cycle === "annual" ? copy.renewYear : copy.renewMonth}{upgrade && " " + copy.review}</small>}
+              </article>
+            );
+          })}
+        </section>
+        <div className={s.notes}>
+          {paused && <p role="status" id="subscription-pause"><Info size={17} aria-hidden="true"/>{copy.pause}</p>}
+          <p>{copy.currency}
+            {!paused && checkout?.configured && <span><ShieldCheck size={16} aria-hidden="true"/>{copy.payBy} {checkout.provider === "paddle" ? "Paddle" : "Freemius"}</span>}
           </p>
-          {paused && !loading && (
-            <p role="status" id="subscription-pause" style={{
-              margin: "20px auto 0", maxWidth: 600, padding: "14px 20px",
-              background: "#211c13", border: "1px solid #49371e", borderRadius: 14,
-              color: "#f6d9a7", fontSize: "0.94rem", lineHeight: 1.6,
-            }}>
-              {SUBSCRIPTION_PAUSE_MESSAGE}
-            </p>
-          )}
-          {fromDesktop && !paused && (
-            <p style={{ fontSize: "0.9rem", color: "#71717a", marginTop: 14 }}>
-              Your Palama Desktop account is linked — plans purchased here apply to the desktop app automatically.
-            </p>
-          )}
-        </motion.div>
-      </section>
-
-      {notice && (
-        <div style={{ maxWidth: 1080, margin: "0 auto 8px", padding: "0 20px" }}>
-          <div
-            role="status"
-            style={{
-              background: notice.kind === "ok" ? "rgba(34,197,94,0.10)" : "rgba(239,68,68,0.10)",
-              border: `1px solid ${notice.kind === "ok" ? "rgba(34,197,94,0.35)" : "rgba(239,68,68,0.35)"}`,
-              color: notice.kind === "ok" ? "#86efac" : "#fca5a5",
-              borderRadius: 12,
-              padding: "12px 16px",
-              fontSize: "0.92rem",
-              lineHeight: 1.5,
-            }}
-          >
-            {notice.text}
-            {activating && (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 8, marginLeft: 10 }}>
-                <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> Activating…
-              </span>
-            )}
+        </div>
+        <section className={s.faq}>
+          <h2>{copy.faq}</h2>
+          <div>
+            {copy.questions.map(([question, answer]) => (
+              <details key={question}>
+                <summary>{question}<Plus size={20} aria-hidden="true" /></summary>
+                <p>{answer}</p>
+              </details>
+            ))}
           </div>
-        </div>
-      )}
-
-      {!loading && !signedIn && cancelRequested && (
-        <p style={{ textAlign: "center", padding: 16 }}>
-          <Link style={{textDecoration:"underline"}} href="/auth/login?next=%2Fpricing%3Ffrom%3Ddesktop%26cancel%3D1">Sign in to manage your subscription</Link>
-        </p>
-      )}
-      {currentPlan?.active && (
-        <div style={{ maxWidth: 1080, margin: "0 auto 18px", padding: "0 20px" }}>
-          <div
-            style={{
-              background: "#111",
-              border: "1px solid rgba(255,255,255,0.12)",
-              borderRadius: 14,
-              padding: "14px 18px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 14,
-              flexWrap: "wrap",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <Sparkles size={16} style={{ color: "#38bdf8" }} />
-              <div>
-                <div style={{ fontSize: "0.95rem", fontWeight: 600, color: "#fff" }}>
-                  Your plan: {currentPlan.name}
-                </div>
-                <div style={{ fontSize: "0.8rem", color: "#a1a1aa" }}>
-                  {Math.round(status?.quota?.remaining_percent ?? 0)}% of this week&apos;s allowance remaining
-                  {currentPlan.current_period_end
-                    ? ` · ${currentPlan.auto_renew ? "renews" : "ends"} ${new Date(currentPlan.current_period_end).toLocaleDateString()}`
-                    : ""}
-
-                </div>
-              </div>
-            </div>
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-              <CancelSubscription key={currentPlan.subscription_id} plan={currentPlan} portal={checkout?.portalUrl} refresh={refresh} />
-              <Link
-                href="/dashboard"
-                style={{
-                  fontSize: "0.85rem",
-                  fontWeight: 600,
-                  color: "#ededed",
-                  border: "1px solid rgba(255,255,255,0.2)",
-                  borderRadius: 999,
-                  padding: "8px 16px",
-                  textDecoration: "none",
-                }}
-              >
-                Open dashboard
-              </Link>
-              {checkout?.portalUrl && (
-                <a
-                  href={checkout.portalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{
-                    fontSize: "0.85rem",
-                    fontWeight: 600,
-                    color: "#000",
-                    background: "#fff",
-                    borderRadius: 999,
-                    padding: "8px 16px",
-                    textDecoration: "none",
-                  }}
-                >
-                  Manage billing
-                </a>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      <section style={{ maxWidth: 1080, margin: "0 auto", padding: "0 20px 40px" }}>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-            gap: 20,
-            alignItems: "stretch",
-          }}
-        >
-          {loading && !status
-            ? [0, 1, 2].map((i) => (
-                <div
-                  key={i}
-                  style={{
-                    background: "#111",
-                    border: "1px solid rgba(255,255,255,0.09)",
-                    borderRadius: 18,
-                    minHeight: 420,
-                  }}
-                />
-              ))
-            : plans.map((plan, index) => {
-                const options = cycleOptionsFor(plan);
-                const activeCycle = activeCycleFor(plan, planCycle[plan.key]);
-                const activePricing = resolveActivePricing(plan, planCycle[plan.key]);
-                const isCurrent = currentPlan?.key === plan.key;
-                const upgrade = currentPlan?.active && currentPlan.key === "flow" && plan.key === "prime";
-                const downgrade = currentPlan?.active && currentPlan.key === "prime" && plan.key === "flow";
-                const busy = busyPlan === plan.key;
-                const blocked = paused && plan.is_paid;
-                const buttonLabel = blocked ? "Temporarily unavailable"
-                  : upgrade ? "Upgrade to Prime"
-                  : downgrade ? (checkout?.portalUrl ? "Manage billing" : "Included in Prime")
-                  : isCurrent
-                  ? "Current plan"
-                  : !plan.is_paid
-                    ? signedIn ? "Free plan" : "Start for free"
-                    : !signedIn
-                      ? "Get started"
-                      : `Choose ${plan.name.replace("Palama ", "")}`;
-
-                return (
-                  <motion.div
-                    key={plan.key}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.5, delay: 0.08 * index }}
-                    style={{
-                      background: "#111",
-                      border: plan.badge
-                        ? "1px solid rgba(56,189,248,0.45)"
-                        : "1px solid rgba(255,255,255,0.09)",
-                      borderRadius: 18,
-                      padding: "30px 26px",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: 14,
-                      position: "relative",
-                      boxShadow: plan.badge ? "0 0 40px rgba(56,189,248,0.08)" : "none",
-                    }}
-                  >
-                    {plan.badge && (
-                      <span
-                        style={{
-                          position: "absolute",
-                          top: -12,
-                          left: 26,
-                          background: "#38bdf8",
-                          color: "#04141f",
-                          fontSize: "0.68rem",
-                          fontWeight: 800,
-                          letterSpacing: "0.08em",
-                          textTransform: "uppercase",
-                          borderRadius: 999,
-                          padding: "5px 12px",
-                        }}
-                      >
-                        {plan.badge}
-                      </span>
-                    )}
-
-                    <h2 style={{ fontSize: "1.45rem", fontWeight: 700, margin: 0, color: "#fff" }}>
-                      {plan.name}
-                    </h2>
-                    <p style={{ fontSize: "0.92rem", color: "#a1a1aa", margin: 0, lineHeight: 1.6, minHeight: 44 }}>
-                      {plan.tagline}
-                    </p>
-
-                    <div style={{ display: "flex", alignItems: "baseline", gap: 8, minHeight: 54 }}>
-                      <span style={{ fontSize: "2.3rem", fontWeight: 700, letterSpacing: "-0.04em", color: "#fff" }}>
-                        {priceLabel(plan, activePricing)}
-                      </span>
-                      {plan.is_paid && (
-                        <span style={{ fontSize: "0.9rem", color: "#a1a1aa" }}>{activePricing?.period_label}</span>
-                      )}
-                    </div>
-                    {plan.is_paid && activePricing?.note && (
-                      <div style={{ fontSize: "0.8rem", color: "#71717a", marginTop: -8 }}>
-                        {activePricing.note}
-                      </div>
-                    )}
-
-                    {plan.is_paid && options.length > 1 && (
-                      <div style={{ display: "flex", gap: 8 }}>
-                        {options.map((option) => (
-                          <button
-                            key={option.cycle}
-                            type="button"
-                            onClick={() => setPlanCycle((prev) => ({ ...prev, [plan.key]: option.cycle }))}
-                            style={{
-                              flex: 1,
-                              fontSize: "0.78rem",
-                              fontWeight: 600,
-                              padding: "7px 10px",
-                              borderRadius: 9,
-                              cursor: "pointer",
-                              color: option.cycle === activeCycle ? "#000" : "#a1a1aa",
-                              background: option.cycle === activeCycle ? "#fff" : "transparent",
-                              border: `1px solid ${option.cycle === activeCycle ? "#fff" : "rgba(255,255,255,0.18)"}`,
-                            }}
-                          >
-                            {option.cycle === "quarterly" ? "Quarterly" : option.cycle === "annual" ? "Yearly" : "Monthly"}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-
-                    <ul style={{ listStyle: "none", margin: "6px 0 0", padding: 0, display: "flex", flexDirection: "column", gap: 10, flex: 1 }}>
-                      {plan.features.map((feature) => (
-                        <li key={feature} style={{ display: "flex", gap: 10, fontSize: "0.9rem", color: "#d4d4d8", lineHeight: 1.5 }}>
-                          <Check size={15} style={{ color: "#22c55e", flexShrink: 0, marginTop: 3 }} />
-                          <span>{feature}</span>
-                        </li>
-                      ))}
-                    </ul>
-
-                    <button
-                      type="button"
-                      aria-describedby={blocked ? "subscription-pause" : undefined}
-                      disabled={blocked || busy || isCurrent || (downgrade && !checkout?.portalUrl) || (plan.is_paid ? !activePricing?.available : signedIn)}
-                      onClick={() => {
-                        if (downgrade) {
-                          if (checkout?.portalUrl) window.location.assign(checkout.portalUrl);
-                          return;
-                        }
-                        if (!plan.is_paid) {
-                          router.push("/auth/signup");
-                          return;
-                        }
-                        void startCheckout(plan, activePricing?.cycle ?? "monthly");
-                      }}
-                      style={{
-                        marginTop: 8,
-                        width: "100%",
-                        padding: "13px 18px",
-                        borderRadius: 999,
-                        fontSize: "0.95rem",
-                        fontWeight: 700,
-                        cursor: blocked ? "not-allowed" : busy || isCurrent || (!plan.is_paid && signedIn) ? "default" : "pointer",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: 8,
-                        color: plan.badge || !plan.is_paid ? "#000" : "#fff",
-                        background: plan.badge || !plan.is_paid ? "#fff" : "transparent",
-                        border: plan.badge || !plan.is_paid ? "none" : "1px solid rgba(255,255,255,0.28)",
-                        opacity: blocked || isCurrent ? 0.65 : 1,
-                      }}
-                    >
-                      {busy && <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} />}
-                      {buttonLabel}
-                    </button>
-                    {plan.is_paid && !blocked && !isCurrent && !downgrade && activePricing && (
-                      <small style={{color:"#a1a1aa",lineHeight:1.45,textAlign:"center"}}>
-                        Renews automatically {activeCycle === "annual" ? "every year" : "each month"} until cancelled.
-                      </small>
-                    )}
-                    {upgrade && (
-                      <small style={{ color: "#a1a1aa", lineHeight: 1.45 }}>
-                        Review your credit for unused Flow time and the amount due before confirming.
-                      </small>
-                    )}
-                    {plan.is_paid && !blocked && status && !checkout?.configured && (
-                      <div style={{ fontSize: "0.78rem", color: "#71717a", textAlign: "center", marginTop: -6 }}>
-                        Online checkout is not configured yet.
-                      </div>
-                    )}
-                    {plan.is_paid && status && checkout?.configured && options.length === 0 && (
-                      <div style={{ fontSize: "0.78rem", color: "#71717a", textAlign: "center", marginTop: -6 }}>
-                        This billing cycle is not available yet.
-                      </div>
-                    )}
-                  </motion.div>
-                );
-              })}
-        </div>
-
-        <div
-          style={{
-            marginTop: 34,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 10,
-            color: "#71717a",
-            fontSize: "0.85rem",
-          }}
-        >
-          <ShieldCheck size={15} />
-          <span>
-            {checkout?.provider === "paddle"
-              ? "Payments are securely processed by Paddle. Palama never sees or stores your card details."
-              : "Payments are processed by Freemius. Palama never sees or stores your card details."}
-          </span>
-        </div>
-        <Answer question="Is there a free AI assistant for Windows?">
-          Yes, Palama Access includes <Link className="underline" href="/download">Palama Co-Worker for Windows</Link> and <Link className="underline" href="/browser">Palama Browser</Link> with a free weekly usage allowance. Flow and Prime offer higher weekly limits for more frequent use.
-        </Answer>
-      </section>
-
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+        </section>
+      </div>
     </div>
   );
 }

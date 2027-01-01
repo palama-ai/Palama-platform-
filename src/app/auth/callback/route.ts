@@ -1,3 +1,4 @@
+import type { EmailOtpType } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { isSafeNextPath } from '@/lib/security'
@@ -38,7 +39,7 @@ async function resolvePostAuthDestination(
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
-  const requestedNext = isSafeNextPath(searchParams.get('next'))
+  const requestedNext = searchParams.get('type') === 'recovery' ? '/auth/reset-password' : isSafeNextPath(searchParams.get('next'))
   const isLocalEnv = process.env.NODE_ENV === 'development'
   const redirectBase = isLocalEnv ? origin : trustedHostForOrigin(request, origin)
 
@@ -56,12 +57,15 @@ export async function GET(request: Request) {
   const type = searchParams.get('type')
   if (token_hash && type) {
     const supabase = await createClient()
-    const { error } = await supabase.auth.verifyOtp({ type: type as any, token_hash })
+    const { error } = await supabase.auth.verifyOtp({ type: type as EmailOtpType, token_hash })
     if (!error) {
       const finalDest = await resolvePostAuthDestination(supabase, requestedNext)
       return NextResponse.redirect(`${redirectBase}${finalDest}`)
     }
   }
 
+  if (requestedNext === '/auth/reset-password') {
+    return NextResponse.redirect(`${origin}/auth/forgot-password?expired=1`)
+  }
   return NextResponse.redirect(`${origin}/auth/login?error=${encodeURIComponent('Verification link invalid or expired. Please sign in or request a new link.')}`)
 }

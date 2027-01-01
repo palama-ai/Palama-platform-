@@ -18,6 +18,10 @@ async function run({ n, used = 0, status = 200, data = [image], timeout = false,
   const mocks = {
     'next/server': { NextResponse: Response, after() {} },
     '@/lib/security': { checkRateLimit: () => ({ allowed: true }) },
+    '@/lib/product-intelligence/model-usage': {
+      getRegistryModelPrice: async () => null,
+      recordProductModelUsage: async () => {},
+    },
     '@/lib/waitlist': { assertApprovedAccess: () => ({ allowed: true }) },
     './account-holds': { checkAccountHold: async () => null },
     '@/lib/bounded-body': { readBoundedBody: response => response.text() },

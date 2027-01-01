@@ -1,3 +1,4 @@
+import { getMiloWaitlistStats } from '@/lib/milo-waitlist.server'
 import { NextResponse } from 'next/server'
 import { createClient, createAdminClient } from '@/utils/supabase/server'
 import { isAdminUser } from '@/lib/security'
@@ -34,9 +35,9 @@ export async function GET() {
       const { data: machines } = await adminSupabase.from('machines').select('id, status, user_id')
       if (Array.isArray(machines)) {
         totalComputers = machines.length
-        activeComputers = machines.filter((m: any) => m.status === 'ready' || m.status === 'running').length
+        activeComputers = machines.filter((m) => m.status === 'ready' || m.status === 'running').length
         if (totalUsers === 0) {
-          const uniqueUsers = new Set(machines.map((m: any) => m.user_id).filter(Boolean))
+          const uniqueUsers = new Set(machines.map((m) => m.user_id).filter(Boolean))
           totalUsers = uniqueUsers.size
         }
       }
@@ -54,20 +55,22 @@ export async function GET() {
         .limit(10000)
       if (Array.isArray(usageRows)) {
         weeklyRequests = usageRows.length
-        weeklyTokens = usageRows.reduce((acc: number, r: any) => acc + Math.max(0, Number(r.total_tokens) || 0), 0)
+        weeklyTokens = usageRows.reduce((acc: number, r) => acc + Math.max(0, Number(r.total_tokens) || 0), 0)
       }
     } catch {}
 
+    const miloWaitlist = await getMiloWaitlistStats().catch(() => null)
     return NextResponse.json({
       success: true,
+      miloWaitlist,
       totalUsers,
       totalComputers,
       activeComputers,
       weeklyTokens,
       weeklyRequests,
       timestamp: new Date().toISOString(),
-    })
-  } catch (error: any) {
+    }, { headers: { 'Cache-Control': 'private, no-store' } })
+  } catch (error) {
     console.error('Failed to fetch real admin stats:', error)
     return NextResponse.json({ error: 'Failed to fetch admin stats' }, { status: 500 })
   }

@@ -6,7 +6,7 @@ export const metadata = sitePageMetadata({
   description:
     "Chromium-based desktop browser with an embedded AI Assistant side panel, structured Markdown tables, inline Co-Worker connectors, and unified Palama quota.",
   path: "/browser",
-  image: "/browser/browser-hero-bg.webp",
+  image: "/brand/chaouen.webp",
   openGraphTitle: "Palama Browser — Browse less. Finish the work.",
 });
 

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { languageCookie, localized, preferredLanguage, translatedPaths } from './lib/locales'
 import { updateSession } from './utils/supabase/middleware'
 
 const PUBLIC_READ_APIS = new Set([
@@ -32,6 +33,20 @@ function corsHeaders(request: NextRequest): Record<string, string> {
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
 
+  if (translatedPaths.some(section => section === pathname)) {
+    // Respect an explicit English link regardless of browser preferences.
+    if (request.method !== 'GET' || request.nextUrl.searchParams.get('lang') === 'en') {
+      return NextResponse.next()
+    }
+    const lang = preferredLanguage(request.cookies.get(languageCookie)?.value, request.headers.get('accept-language'))
+    const target = request.nextUrl.clone()
+    target.pathname = localized(lang, pathname)
+    const response = lang === 'en' ? NextResponse.next() : NextResponse.redirect(target, 307)
+    response.headers.append('Vary', 'Accept-Language, Cookie')
+    if (lang !== 'en') response.headers.set('Cache-Control', 'private, no-store')
+    return response
+  }
+
   // Billing providers call these machine-to-machine endpoints without a
   // Supabase user session. Each route verifies its provider signature.
   if (pathname === '/api/webhooks/freemius' || pathname === '/api/webhooks/paddle') {
@@ -44,12 +59,13 @@ export async function proxy(request: NextRequest) {
     if (request.method === 'OPTIONS') {
       return new NextResponse(null, { status: 204, headers: corsHeaders(request) })
     }
-    // Public read-only API endpoints, contact voice session/handoff, and creator applications stay fast
+    // Public read-only API endpoints, contact voice session/handoff, creator applications and Milo signups stay fast
     // without making an external Supabase session check per request.
     if (
       (request.method === 'GET' && PUBLIC_READ_APIS.has(pathname)) ||
       (request.method === 'POST' &&
         (pathname === '/api/creators/apply' ||
+          pathname === '/api/milo/waitlist' ||
           pathname === '/api/contact/voice-session' ||
           pathname === '/api/contact/handoff'))
     ) {
@@ -68,12 +84,9 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  /*
-   * Keep public marketing pages (/, /creators, /news, /products, /use-cases, /company,
-   * /download, /developers, /legal, /support, etc.) completely off middleware so
-   * they serve directly from the static edge CDN under heavy traffic spikes.
-   */
+  // Next requires literal matchers. Only negotiate unprefixed translated paths.
   matcher: [
+    '/', '/milo', '/products', '/browser', '/download', '/use-cases', '/pricing', '/company', '/company/about', '/news', '/contact', '/contact/sales',
     '/dashboard/:path*',
     '/admin/:path*',
     '/onboarding/:path*',

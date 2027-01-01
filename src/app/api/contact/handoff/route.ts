@@ -34,6 +34,10 @@ export async function POST(request: Request) {
   const name = typeof body.name === 'string' ? body.name.trim().slice(0, 100) : ''
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase().slice(0, 160) : ''
   const summary = typeof body.summary === 'string' ? body.summary.trim().slice(0, 1200) : ''
+  const direct = body.source === 'contact_form' || body.source === 'sales_form'
+  if (direct && !summary) {
+    return NextResponse.json({ error: 'Please enter a message.' }, { status: 400 })
+  }
   const extras =
     body.extras && typeof body.extras === 'object' && !Array.isArray(body.extras)
       ? (body.extras as Record<string, unknown>)
@@ -70,7 +74,7 @@ export async function POST(request: Request) {
       email,
       summary: combinedNotes || 'Requested follow-up from Voice Advisor',
       status: 'pending',
-      source: 'voice_advisor',
+      source: direct ? body.source : 'voice_advisor',
     })
 
     if (!reqErr) {
@@ -80,7 +84,8 @@ export async function POST(request: Request) {
       })
     }
 
-    if (isMissingTableOrPolicy(reqErr)) {
+    // A waitlist entry cannot store a written message, so never treat it as delivery.
+    if (!direct && isMissingTableOrPolicy(reqErr)) {
       const compactTag = `contact:${name.replace(/[:\n\r]/g, ' ').slice(0, 40)}`.slice(0, 60)
       const { error: wlErr } = await db
         .from('waitlist')
@@ -101,8 +106,8 @@ export async function POST(request: Request) {
       { error: 'Unable to submit your request right now. Please try again shortly.' },
       { status: 500 }
     )
-  } catch (err: any) {
-    console.error('Contact handoff error:', err?.message || err)
+  } catch (err) {
+    console.error('Contact handoff error:', err instanceof Error ? err.message : 'Unexpected error')
     return NextResponse.json(
       { error: 'Contact service is temporarily unavailable.' },
       { status: 503 }

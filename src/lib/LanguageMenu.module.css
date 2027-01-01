@@ -11,8 +11,9 @@
   width:152px; padding:6px; border-radius:15px; background:#17181a;
   border:1px solid #ffffff1f; box-shadow:0 12px 34px #0003;
 }
-.menu .options a { display:block; padding:10px 12px; border-radius:9px; color:white; font-size:14px; text-align:start; }
-.options a:hover,.options a:focus-visible { background:#ffffff13; }
+.menu .options button { width:100%; font:inherit; cursor:pointer; background:transparent; border:0; border-bottom:1px solid #ffffff20; }
+.menu .options a,.menu .options button { display:block; padding:10px 12px; border-radius:9px; color:white; font-size:14px; text-align:start; }
+.options :is(a,button):hover,.options :is(a,button):focus-visible { background:#ffffff13; }
 .options a[aria-current] { background:#ffffff21; }
 @media(max-width:1080px) {
   .menu summary span { display:none; }

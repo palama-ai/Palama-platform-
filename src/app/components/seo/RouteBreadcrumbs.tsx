@@ -1,4 +1,5 @@
 "use client";
+import { isDarnaPage as usesDarna } from "@/lib/darna-pages";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -41,6 +42,7 @@ function labelFor(path: string) {
 export default function RouteBreadcrumbs() {
   const pathname = usePathname();
   const routePath = pathname ?? "/";
+  const light = usesDarna(routePath);
   const segments = routePath.split("/").filter(Boolean);
 
   if (segments.length < 2 || ["/admin", "/auth", "/dashboard", "/onboarding", "/report", "/platform/profile"].some((prefix) => routePath.startsWith(prefix))) {
@@ -85,14 +87,14 @@ export default function RouteBreadcrumbs() {
           pointerEvents: "none",
         }}
       >
-        <ol style={{ display: "flex", alignItems: "center", gap: 8, listStyle: "none", padding: 0, margin: 0, color: "rgba(255,255,255,.48)", fontSize: 12, lineHeight: 1.4 }}>
+        <ol style={{ display: "flex", alignItems: "center", gap: 8, listStyle: "none", padding: 0, margin: 0, color: light ? "#53586b" : "rgba(255,255,255,.48)", fontSize: 12, lineHeight: 1.4 }}>
           {crumbs.map((crumb, index) => {
             const isCurrent = index === crumbs.length - 1;
             return (
               <li key={crumb.href} style={{ display: "inline-flex", alignItems: "center", gap: 8, minWidth: 0 }}>
                 {index > 0 && <span aria-hidden="true">/</span>}
                 {isCurrent ? (
-                  <span aria-current="page" style={{ color: "rgba(255,255,255,.72)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "min(52vw, 340px)" }}>{crumb.label}</span>
+                  <span aria-current="page" style={{ color: light ? "#141827" : "rgba(255,255,255,.72)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "min(52vw, 340px)" }}>{crumb.label}</span>
                 ) : (
                   <Link href={crumb.href} style={{ color: "inherit", textDecoration: "none", pointerEvents: "auto" }}>{crumb.label}</Link>
                 )}

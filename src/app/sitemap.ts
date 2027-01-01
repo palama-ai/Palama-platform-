@@ -1,4 +1,4 @@
-import { alternatives, locales, localized, sections } from "@/lib/locales";
+import { alternatives, locales, localized, translatedPaths } from "@/lib/locales";
 import type { MetadataRoute } from "next";
 import { NEWS_ARTICLES } from "@/lib/news-articles";
 
@@ -19,7 +19,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   ] as const;
 
   return [
-    ...locales.filter(lang => lang !== "en").flatMap(lang => sections.map(path => ({
+    ...locales.filter(lang => lang !== "en").flatMap(lang => translatedPaths.filter(path => path !== "/milo").map(path => ({
       url: base + localized(lang, path),
       alternates: { languages: alternatives(path)! },
     }))),

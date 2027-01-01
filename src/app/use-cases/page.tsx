@@ -1,24 +1,13 @@
-import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
 import WorkflowDemo from "./WorkflowDemo";
-import styles from "./workflow.module.css";
 import { sitePageMetadata } from "@/lib/site-metadata";
 
-export const metadata = sitePageMetadata({ title: "Palama Use Cases — From Prompt to Result", description: "Explore four Windows workflows, from reconciling invoices and fixing code to organizing browser tabs and drafting a team update.", path: "/use-cases" });
+export const metadata = sitePageMetadata({
+  title: "Palama Use Cases — See Palama in Action",
+  description: "Try five interactive examples, from checking invoices and fixing tests to organizing tabs, planning team projects and getting ready for guests.",
+  path: "/use-cases",
+  image: "/brand/desk.webp",
+});
 
 export default function UseCasesPage() {
-  return (
-    <div className={styles.page}>
-      <header className={styles.intro}>
-        <span>Use cases</span>
-        <h1>From prompt to result.</h1>
-        <p>Follow a task through the apps, files and browser tabs Palama uses to get it done.</p>
-      </header>
-      <WorkflowDemo />
-      <div className={styles.cta}>
-        <Link href="/download">Download Palama <ArrowUpRight size={16}/></Link>
-        <Link href="/dashboard">Get started <ArrowUpRight size={16}/></Link>
-      </div>
-    </div>
-  );
+  return <WorkflowDemo />;
 }

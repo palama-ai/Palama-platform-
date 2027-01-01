@@ -26,7 +26,7 @@ export function verifyInternalKey(supplied: string): boolean {
   return timingSafeEqualStr(supplied.trim(), expected)
 }
 
-export function isAdminUser(user: { email?: string | null; app_metadata?: Record<string, any> } | null | undefined): boolean {
+export function isAdminUser(user: { email?: string | null; app_metadata?: Record<string, unknown> } | null | undefined): boolean {
   if (!user) return false
   if (user.app_metadata?.role === 'admin') return true
   const rawList = (process.env.ADMIN_EMAILS || '').trim()
@@ -46,19 +46,7 @@ export function isSafeTaskId(val: unknown): val is string {
   return typeof val === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(val.trim())
 }
 
-export function isSafeNextPath(nextParam: string | null | undefined): string {
-  const raw = String(nextParam || '').trim()
-  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\') || raw.includes('@')) {
-    return '/dashboard'
-  }
-  try {
-    const parsed = new URL(raw, 'https://palama.local')
-    if (parsed.origin !== 'https://palama.local') return '/dashboard'
-    return `${parsed.pathname}${parsed.search}${parsed.hash}`
-  } catch {
-    return '/dashboard'
-  }
-}
+export { isSafeNextPath } from './nextPath'
 
 export function isAllowedOAuthRedirectUri(rawUri: string): boolean {
   const raw = String(rawUri || '').trim()
@@ -107,7 +95,7 @@ export function clientIdentifier(req: Request): string {
   return 'unknown'
 }
 
-function checkLocalRateLimit(bucketKey: string, limit: number, windowMs: number): { allowed: boolean; retryAfterSec: number } {
+export function checkLocalRateLimit(bucketKey: string, limit: number, windowMs: number): { allowed: boolean; retryAfterSec: number } {
   const now = Date.now()
   if (buckets.size >= MAX_RATE_BUCKETS && now >= (g.__palamaRateSweepAt ?? 0)) {
     g.__palamaRateSweepAt = now + 1000

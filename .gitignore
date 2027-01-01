@@ -42,3 +42,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 .indexnow-state.json
+
+# Private local development registrations
+/.local-data/

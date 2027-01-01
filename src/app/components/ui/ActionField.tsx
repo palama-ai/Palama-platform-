@@ -5,10 +5,10 @@ import { usePathname } from "next/navigation";
 export default function ActionField() {
   const pathname = usePathname();
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const isDashboard = Boolean(pathname && pathname.startsWith("/dashboard"));
+  const skipParticles = Boolean(pathname && (pathname.startsWith("/dashboard") || pathname.startsWith("/auth/")));
 
   useEffect(() => {
-    if (isDashboard) return;
+    if (skipParticles) return;
 
     // Skip background canvas loop on mobile/touch or reduced-motion devices for 60fps scrolling & battery life
     const coarsePointer = window.matchMedia("(hover: none), (pointer: coarse)").matches;
@@ -144,9 +144,9 @@ export default function ActionField() {
       document.removeEventListener("visibilitychange", handleVisibility);
       if (animationFrameId) cancelAnimationFrame(animationFrameId);
     };
-  }, [isDashboard]);
+  }, [skipParticles]);
 
-  if (isDashboard) {
+  if (skipParticles) {
     return null;
   }
 

@@ -1,30 +1,33 @@
 "use client";
 
+import { useLabels } from "@/app/_account/locale";
+import { auth } from "../_components/copy";
+import { isSafeNextPath } from "@/lib/nextPath";
 import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, Eye, EyeOff } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
-import { AuthSplitShell, GoogleMark } from "../_components/AuthSplitShell";
+import { AuthSplitShell, GoogleMark, AuthLoading, PasswordField } from "../_components/AuthSplitShell";
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div style={{ minHeight: "100vh", background: "#000" }} />}>
+    <Suspense fallback={<AuthLoading />}>
       <LoginPageContent />
     </Suspense>
   );
 }
 
 function LoginPageContent() {
+  const { t } = useLabels(auth);
   const router = useRouter();
   const searchParams = useSearchParams() ?? new URLSearchParams();
   const supabase = createClient();
 
-  const initialUrlError = searchParams.get("error");
+  const initialUrlError = searchParams.get("error") ? t("expired") : null;
 
   const [email, setEmail] = useState("");
   const [pass, setPass] = useState("");
-  const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(initialUrlError);
 
@@ -32,10 +35,7 @@ function LoginPageContent() {
   const [mfaCode, setMfaCode] = useState("");
   const [mfaFactorId, setMfaFactorId] = useState("");
 
-  const nextPath = (() => {
-    const n = searchParams.get("next") || "/dashboard";
-    return n.startsWith("/") && !n.startsWith("//") ? n : "/dashboard";
-  })();
+  const nextPath = isSafeNextPath(searchParams.get("next"));
 
   const routeAfterAuth = async (fallbackEmail: string) => {
     try {
@@ -72,7 +72,7 @@ function LoginPageContent() {
           router.push(`/auth/verify?${qs.toString()}`);
           return;
         }
-        setError(loginError.message);
+        setError(loginError.code === "invalid_credentials" ? t("invalid") : loginError.message);
         setLoading(false);
         return;
       }
@@ -95,7 +95,7 @@ function LoginPageContent() {
 
       await routeAfterAuth(email.trim());
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "An unexpected error occurred.");
+      setError(err instanceof Error ? err.message : t("failed"));
       setLoading(false);
     }
   };
@@ -103,7 +103,7 @@ function LoginPageContent() {
   const handleMfaVerify = async (e: React.FormEvent) => {
     e.preventDefault();
     if (mfaCode.length !== 6) {
-      setError("Verification code must be 6 digits.");
+      setError(t("mfaHint"));
       return;
     }
     setLoading(true);
@@ -124,7 +124,7 @@ function LoginPageContent() {
 
       await routeAfterAuth(email.trim());
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to verify 2FA code.");
+      setError(err instanceof Error ? err.message : t("failed"));
       setLoading(false);
     }
   };
@@ -154,22 +154,23 @@ function LoginPageContent() {
       {showMfa ? (
         <>
           <div>
-            <h1 className="pa-title">Two-factor check</h1>
-            <p className="pa-sub">Enter the 6-digit code from your authenticator app.</p>
+            <h1 className="pa-title">{t("mfa")}</h1>
+            <p className="pa-sub">{t("mfaHint")}</p>
           </div>
 
-          {error && <div className="pa-error">{error}</div>}
+          {error && <div role="alert" className="pa-error">{error}</div>}
 
           <form onSubmit={handleMfaVerify} className="pa-form">
             <div className="pa-field">
               <div className="pa-label-row">
-                <label htmlFor="mfa-code">Verification code</label>
+                <label htmlFor="mfa-code">{t("code")}</label>
               </div>
               <input
                 id="mfa-code"
                 className="pa-input"
                 type="text"
                 inputMode="numeric"
+                autoComplete="one-time-code"
                 placeholder="000000"
                 maxLength={6}
                 value={mfaCode}
@@ -182,7 +183,7 @@ function LoginPageContent() {
             </div>
 
             <button type="submit" className="pa-submit" disabled={loading}>
-              <span>{loading ? "Verifying..." : "Verify & Sign in"}</span>
+              <span>{t(loading ? "checking" : "confirm")}</span>
               {!loading && <ArrowRight size={15} />}
             </button>
           </form>
@@ -197,17 +198,17 @@ function LoginPageContent() {
             }}
             disabled={loading}
           >
-            Back to sign in
+            {t("back")}
           </button>
         </>
       ) : (
         <>
           <div>
-            <h1 className="pa-title">Sign in to Palama</h1>
-            <p className="pa-sub">Access your desktop workspace, linked devices, and keys.</p>
+            <h1 className="pa-title">{t("welcome")}</h1>
+            <p className="pa-sub">{t("intro")}</p>
           </div>
 
-          {error && <div className="pa-error">{error}</div>}
+          {error && <div role="alert" className="pa-error">{error}</div>}
 
           <button
             type="button"
@@ -216,20 +217,21 @@ function LoginPageContent() {
             disabled={loading}
           >
             <GoogleMark size={18} />
-            <span>Continue with Google</span>
+            <span>{t("google")}</span>
           </button>
 
+          <div className="pa-or">{t("or")}</div>
           <form onSubmit={handleLogin} className="pa-form">
             <div className="pa-field">
               <div className="pa-label-row">
-                <label htmlFor="login-email">Email address</label>
+                <label htmlFor="login-email">{t("email")}</label>
               </div>
               <input
                 id="login-email"
                 className="pa-input"
-                type="email"
+                type="email" dir="ltr"
                 autoComplete="email"
-                placeholder="name@company.com"
+                placeholder="name@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -237,44 +239,19 @@ function LoginPageContent() {
               />
             </div>
 
-            <div className="pa-field">
-              <div className="pa-label-row">
-                <label htmlFor="login-password">Password</label>
-                <Link href="/auth/forgot-password" className="pa-link">
-                  Forgot password?
-                </Link>
-              </div>
-              <div className="pa-input-wrap">
-                <input
-                  id="login-password"
-                  className="pa-input with-toggle"
-                  type={showPass ? "text" : "password"}
-                  autoComplete="current-password"
-                  placeholder="Enter your password"
-                  value={pass}
-                  onChange={(e) => setPass(e.target.value)}
-                  required
-                  disabled={loading}
-                />
-                <button
-                  type="button"
-                  className="pa-eye"
-                  onClick={() => setShowPass((v) => !v)}
-                  aria-label={showPass ? "Hide password" : "Show password"}
-                >
-                  {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </div>
-            </div>
+            <PasswordField label={t("password")} id="login-password" autoComplete="current-password"
+              placeholder={t("enter")} value={pass} onChange={e => setPass(e.target.value)} disabled={loading}>
+              <Link href="/auth/forgot-password" className="pa-link">{t("forgot")}</Link>
+            </PasswordField>
 
             <button type="submit" className="pa-submit" disabled={loading}>
-              <span>{loading ? "Signing in..." : "Sign in"}</span>
+              <span>{t(loading ? "signing" : "signIn")}</span>
               {!loading && <ArrowRight size={15} />}
             </button>
           </form>
 
           <p className="pa-foot">
-            New to Palama? <Link href={signupHref}>Create an account</Link>
+            {t("new")} <Link href={signupHref}>{t("create")}</Link>
           </p>
         </>
       )}

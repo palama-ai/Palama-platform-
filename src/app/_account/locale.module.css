@@ -1,0 +1,20 @@
+@import "../../lib/darna-fonts.css";
+
+.root {
+  --ink:#141827; --muted:#575e72; --line:#dededc; --blue:#4057e5; --link:#3148c8;
+  --ivory:#f7f4ef; --mint:#78d8bd; --orange:#ff955c;
+  font:600 16px/1.5 "Darna Nunito",sans-serif;
+  color:var(--ink);background:var(--ivory);min-height:100dvh;
+  color-scheme:light;overflow-wrap:anywhere;
+}
+.root[dir=rtl] {font-family:"Darna Alexandria","Darna Nunito",sans-serif;font-weight:400;line-height:1.75}
+.root :is(button,a,input,select) {font-family:inherit}
+.root :is(button,a,select) {cursor:pointer}
+.root :is(button,a):focus-visible,.picker:focus-within {outline:3px solid #304ada;outline-offset:3px}
+.root button:disabled {opacity:.62;cursor:wait}
+.root :is(h1,h2,h3) {font-weight:900;letter-spacing:-.034em;line-height:1.14;text-wrap:balance}
+.root:is(:lang(ar),:lang(zh),:lang(ja)) :is(h1,h2,h3) {letter-spacing:0;line-height:1.4}
+.root svg {flex:none}
+.picker {position:relative;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 12px;border-radius:24px;font:800 14px/1.5 "Darna Nunito",sans-serif}
+.picker select {position:absolute;inset:0;opacity:0;width:100%}
+.picker:hover {background:#1418270a}

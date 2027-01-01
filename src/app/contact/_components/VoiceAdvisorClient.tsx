@@ -1,7 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Loader2, Mic, MicOff, PhoneOff, X } from "lucide-react";
+import Link from "next/link";
+import { localized, type Language } from "@/lib/locales";
+import { contactCopy } from "./copy";
+import s from "./contact.module.css";
+import { ArrowRight, ArrowUpRight, Check, Loader2, Mail, Mic, MicOff, Phone, PhoneOff } from "lucide-react";
 
 type CallState =
   | "idle"
@@ -212,15 +216,20 @@ function buildDynamicHandoffState(
 }
 
 export default function VoiceAdvisorClient({
-  variant = "contact",
+  variant = "contact", lang = "en", voiceAvailable,
 }: {
+  voiceAvailable: boolean;
   variant?: "contact" | "sales";
+  lang?: Language;
 }) {
+  const copy = contactCopy[lang];
+  const sales = variant === "sales";
   const [callState, setCallState] = useState<CallState>("idle");
   const [muted, setMuted] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const [handoff, setHandoff] = useState<HandoffPromptState | null>(null);
+  const [handoff, setHandoff] = useState(() => buildDynamicHandoffState({}, null));
+  const [fromAdvisor, setFromAdvisor] = useState(false);
   const [submittingHandoff, setSubmittingHandoff] = useState(false);
   const [handoffError, setHandoffError] = useState<string | null>(null);
   const [handoffDone, setHandoffDone] = useState(false);
@@ -335,9 +344,10 @@ export default function VoiceAdvisorClient({
     };
   }, [cleanupCall]);
 
-  // High-DPI minimal acoustic orb animation
+  // Redraw the voice rings only while a call is active.
   useEffect(() => {
     let rafId = 0;
+    const animate = callState !== "idle" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let phase = 0;
     let smoothLevel = 0;
 
@@ -386,21 +396,6 @@ export default function VoiceAdvisorClient({
           smoothLevel += (rawLevel - smoothLevel) * 0.15;
           phase += state === "idle" ? 0.012 : 0.03 + smoothLevel * 0.025;
 
-          const auraAlpha =
-            state === "idle"
-              ? 0.075
-              : state === "speaking" || state === "listening"
-                ? 0.18 + smoothLevel * 0.18
-                : 0.13;
-          const aura = ctx.createRadialGradient(cx, cy, 36, cx, cy, 134);
-          aura.addColorStop(0, `rgba(255, 255, 255, ${auraAlpha.toFixed(3)})`);
-          aura.addColorStop(0.55, `rgba(255, 255, 255, ${(auraAlpha * 0.28).toFixed(3)})`);
-          aura.addColorStop(1, "rgba(255, 255, 255, 0)");
-          ctx.fillStyle = aura;
-          ctx.beginPath();
-          ctx.arc(cx, cy, 134, 0, Math.PI * 2);
-          ctx.fill();
-
           for (let ring = 0; ring < 3; ring += 1) {
             const baseR = 70 + ring * 17;
             ctx.beginPath();
@@ -424,44 +419,20 @@ export default function VoiceAdvisorClient({
               else ctx.lineTo(x, y);
             }
             ctx.closePath();
-            const ringAlpha =
-              state === "idle"
-                ? 0.16 - ring * 0.04
-                : Math.min(0.75, 0.36 - ring * 0.08 + smoothLevel * 0.24);
-            ctx.strokeStyle = `rgba(255, 255, 255, ${Math.max(0.04, ringAlpha).toFixed(2)})`;
-            ctx.lineWidth = ring === 0 ? 1.25 : 0.9;
+            ctx.strokeStyle = ["#4c63f5", "#518aff", "#16856b"][ring];
+            ctx.globalAlpha = 0.64 - ring * 0.18 + smoothLevel * 0.28;
+            ctx.lineWidth = 4;
             ctx.stroke();
           }
-
-          const coreR = 52 + smoothLevel * 3;
-          const coreGrad = ctx.createRadialGradient(cx - 12, cy - 14, 4, cx, cy, coreR);
-          coreGrad.addColorStop(0, "rgba(44, 44, 52, 0.94)");
-          coreGrad.addColorStop(1, "rgba(8, 8, 10, 0.98)");
-          ctx.fillStyle = coreGrad;
-          ctx.beginPath();
-          ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.beginPath();
-          ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
-          ctx.strokeStyle =
-            state === "idle"
-              ? "rgba(255, 255, 255, 0.18)"
-              : state === "listening"
-                ? "rgba(255, 255, 255, 0.68)"
-                : "rgba(255, 255, 255, 0.42)";
-          ctx.lineWidth = 1.1;
-          ctx.stroke();
-
           ctx.restore();
         }
       }
-      rafId = requestAnimationFrame(render);
+      if (animate) rafId = requestAnimationFrame(render);
     };
 
-    rafId = requestAnimationFrame(render);
+    render();
     return () => cancelAnimationFrame(rafId);
-  }, []);
+  }, [callState]);
 
   const schedulePcmAudio = useCallback((rawBuffer: ArrayBuffer) => {
     const ctx = audioCtxRef.current;
@@ -535,6 +506,7 @@ export default function VoiceAdvisorClient({
       }
 
       if (fnName === "request_team_followup") {
+        setFromAdvisor(true);
         setHandoffDone(false);
         setHandoffError(null);
         setHandoff((prev) => buildDynamicHandoffState(parsedArgs, prev));
@@ -596,7 +568,7 @@ export default function VoiceAdvisorClient({
   );
 
   const openVoiceAgentSocket = useCallback(
-    (token: string, protocol: "bearer" | "token", allowRetry: boolean) => {
+    function connect(token: string, protocol: "bearer" | "token", allowRetry: boolean) {
       const ws = new WebSocket("wss://agent.deepgram.com/v1/agent/converse", [
         protocol,
         token,
@@ -796,7 +768,7 @@ export default function VoiceAdvisorClient({
                 break;
               }
               case "Error":
-                setNotice("Unable to continue the voice session right now.");
+                setNotice(copy.unavailable);
                 cleanupCall();
                 break;
               default:
@@ -824,18 +796,18 @@ export default function VoiceAdvisorClient({
           try {
             ws.close();
           } catch {}
-          openVoiceAgentSocket(token, "token", false);
+          connect(token, "token", false);
           return;
         }
         if (!manualHangupRef.current) {
-          setNotice("Voice connection interrupted. Please try again.");
+          setNotice(copy.unavailable);
         }
         cleanupCall();
       };
 
       ws.onclose = () => {
         if (!opened && allowRetry && !manualHangupRef.current) {
-          openVoiceAgentSocket(token, "token", false);
+          connect(token, "token", false);
           return;
         }
         if (!manualHangupRef.current && callStateRef.current !== "idle") {
@@ -843,14 +815,15 @@ export default function VoiceAdvisorClient({
         }
       };
     },
-    [cleanupCall, handleClientFunctionCall, schedulePcmAudio, stopScheduledAudio]
+    [cleanupCall, handleClientFunctionCall, schedulePcmAudio, stopScheduledAudio, copy.unavailable]
   );
 
   const startCall = useCallback(async () => {
-    if (callStateRef.current !== "idle") return;
+    if (!voiceAvailable || callStateRef.current !== "idle" || audioCtxRef.current) return;
     setNotice(null);
     manualHangupRef.current = false;
     setCallState("connecting");
+    let context: AudioContext | null = null;
 
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -862,9 +835,11 @@ export default function VoiceAdvisorClient({
         (window as unknown as { webkitAudioContext: typeof AudioContext })
           .webkitAudioContext;
       const ctx = new Ctor();
+      context = ctx;
       audioCtxRef.current = ctx;
       if (ctx.state === "suspended") {
         await ctx.resume();
+        if (audioCtxRef.current !== ctx) return;
       }
 
       const ttsAnalyser = ctx.createAnalyser();
@@ -873,25 +848,21 @@ export default function VoiceAdvisorClient({
       ttsAnalyser.connect(ctx.destination);
       ttsAnalyserRef.current = ttsAnalyser;
 
-      const [stream, sessionRes] = await Promise.all([
-        navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-        }),
-        fetch("/api/contact/voice-session", { method: "POST" }),
-      ]);
-
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      // A visitor can leave or hang up while the permission prompt is still open.
+      if (audioCtxRef.current !== ctx) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       micStreamRef.current = stream;
 
-      if (!sessionRes.ok) {
-        const errPayload = await sessionRes.json().catch(() => null);
-        throw new Error(errPayload?.error || "Voice advisory is temporarily unavailable.");
-      }
-
+      const sessionRes = await fetch("/api/contact/voice-session", { method: "POST" });
+      if (audioCtxRef.current !== ctx) return;
+      if (!sessionRes.ok) throw new Error("Voice unavailable");
       const sessionData = await sessionRes.json();
+      if (audioCtxRef.current !== ctx) return;
       const accessToken =
         typeof sessionData?.accessToken === "string" ? sessionData.accessToken : "";
       if (!accessToken) {
@@ -930,15 +901,13 @@ export default function VoiceAdvisorClient({
       };
 
       openVoiceAgentSocket(accessToken, "bearer", true);
-    } catch (err: any) {
+    } catch (err) {
+      if (audioCtxRef.current !== context || manualHangupRef.current) return;
       cleanupCall();
-      const friendly =
-        err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError"
-          ? "Microphone permission is required for voice calls."
-          : err?.message || "Voice advisory is temporarily unavailable.";
-      setNotice(friendly);
+      const denied = err instanceof Error && ["NotAllowedError", "PermissionDeniedError"].includes(err.name);
+      setNotice(denied ? copy.micError : copy.unavailable);
     }
-  }, [cleanupCall, openVoiceAgentSocket]);
+  }, [cleanupCall, openVoiceAgentSocket, copy, voiceAvailable]);
 
   const handleEndCall = useCallback(() => {
     manualHangupRef.current = true;
@@ -961,14 +930,18 @@ export default function VoiceAdvisorClient({
       const summary = (handoff.values.summary || "").trim();
 
       if (name.length < 2) {
-        setHandoffError("Please enter your name.");
+        setHandoffError(copy.invalidName);
         return;
       }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        setHandoffError("Please enter a valid email address.");
+        setHandoffError(copy.invalidEmail);
         return;
       }
 
+      if (!fromAdvisor && !summary) {
+        setHandoffError(copy.required);
+        return;
+      }
       const extras: Record<string, string> = {};
       for (const f of handoff.fields) {
         if (f.key !== "name" && f.key !== "email" && f.key !== "summary") {
@@ -984,17 +957,20 @@ export default function VoiceAdvisorClient({
         const res = await fetch("/api/contact/handoff", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, email, summary, extras }),
+          body: JSON.stringify({
+            name, email, summary, extras,
+            source: fromAdvisor ? "voice_advisor" : sales ? "sales_form" : "contact_form",
+          }),
         });
         const data = await res.json();
-        if (!res.ok) {
-          setHandoffError(data?.error || "Could not submit your details.");
+        if (!res.ok || !data?.ok) {
+          setHandoffError(res.status === 429 ? copy.slow : copy.failed);
           return;
         }
 
         setHandoffDone(true);
 
-        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        if (fromAdvisor && wsRef.current?.readyState === WebSocket.OPEN) {
           wsRef.current.send(
             JSON.stringify({
               type: "InjectUserMessage",
@@ -1003,517 +979,110 @@ export default function VoiceAdvisorClient({
           );
         }
       } catch {
-        setHandoffError("Could not send your details right now.");
+        setHandoffError(copy.failed);
       } finally {
         setSubmittingHandoff(false);
       }
     },
-    [handoff, submittingHandoff]
+    [handoff, submittingHandoff, copy, sales, fromAdvisor]
   );
 
   const isActive = callState !== "idle";
 
-  const statusText =
-    callState === "connecting"
-      ? "Connecting..."
-      : callState === "speaking"
-        ? "Speaking"
-        : callState === "thinking"
-          ? "Thinking..."
-          : callState === "listening"
-            ? muted
-              ? "Microphone muted"
-              : "Listening"
-            : "Ready when you are";
+  const statusText = callState === "idle" ? copy.language
+    : callState === "listening" && muted ? copy.muted : copy[callState];
+  const labels: Record<string, string> = { name: copy.name, email: copy.email, summary: copy.summary };
 
   return (
-    <main className="va-root">
-      <style>{`
-        .va-root {
-          min-height: 100vh;
-          background: #000000;
-          color: #ffffff;
-          position: relative;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          padding: calc(var(--nav-height) + 28px) 24px 64px;
-          overflow-x: hidden;
-          text-align: center;
-          font-family: var(--font-geist-sans), 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-        }
-        .va-mist {
-          position: absolute;
-          left: 50%;
-          top: 46%;
-          transform: translate(-50%, -50%);
-          width: min(760px, 100vw);
-          height: min(620px, 85vh);
-          background: radial-gradient(circle, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.015) 45%, rgba(0,0,0,0) 72%);
-          pointer-events: none;
-          z-index: 0;
-        }
-        .va-inner {
-          position: relative;
-          z-index: 2;
-          max-width: 520px;
-          width: 100%;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-        }
-        .va-kicker {
-          font-size: 0.72rem;
-          letter-spacing: 0.16em;
-          text-transform: uppercase;
-          color: #71717a;
-          font-weight: 600;
-          margin-bottom: 14px;
-        }
-        .va-title {
-          font-size: clamp(2.15rem, 4.8vw, 3.35rem);
-          font-weight: 600;
-          letter-spacing: -0.045em;
-          line-height: 1.05;
-          color: #ffffff;
-          margin: 0 0 12px;
-        }
-        .va-sub {
-          font-size: 0.96rem;
-          color: #8a8a93;
-          line-height: 1.55;
-          max-width: 400px;
-          margin: 0 0 20px;
-        }
-        .va-orb-trigger {
-          position: relative;
-          width: 280px;
-          height: 280px;
-          border: none;
-          background: transparent;
-          padding: 0;
-          margin: 0 0 16px;
-          border-radius: 50%;
-          cursor: pointer;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          outline: none;
-          transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-        .va-orb-trigger:hover {
-          transform: scale(1.02);
-        }
-        .va-orb-trigger:focus-visible {
-          box-shadow: 0 0 0 2px rgba(255,255,255,0.45);
-        }
-        .va-orb-center {
-          position: absolute;
-          inset: 0;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          pointer-events: none;
-          color: #ffffff;
-        }
-        .va-spin {
-          animation: va-spin 1.1s linear infinite;
-        }
-        @keyframes va-spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-        .va-status {
-          font-size: 0.84rem;
-          color: #a1a1aa;
-          letter-spacing: 0.01em;
-          margin-bottom: 22px;
-          min-height: 20px;
-        }
-        .va-start-btn {
-          height: 48px;
-          padding: 0 26px;
-          border-radius: 9999px;
-          border: none;
-          background: #ffffff;
-          color: #09090b;
-          font-size: 0.92rem;
-          font-weight: 600;
-          font-family: inherit;
-          display: inline-flex;
-          align-items: center;
-          gap: 9px;
-          cursor: pointer;
-          transition: transform 0.18s ease, opacity 0.18s ease;
-        }
-        .va-start-btn:hover {
-          transform: translateY(-1px);
-          opacity: 0.94;
-        }
-        .va-call-controls {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 14px;
-        }
-        .va-circle-btn {
-          width: 48px;
-          height: 48px;
-          border-radius: 50%;
-          border: 1px solid rgba(255,255,255,0.16);
-          background: rgba(255,255,255,0.06);
-          color: #ffffff;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          transition: border-color 0.18s ease, background 0.18s ease;
-        }
-        .va-circle-btn:hover {
-          border-color: rgba(255,255,255,0.34);
-          background: rgba(255,255,255,0.12);
-        }
-        .va-circle-btn.muted {
-          background: #ffffff;
-          color: #09090b;
-          border-color: #ffffff;
-        }
-        .va-end-pill {
-          height: 48px;
-          padding: 0 22px;
-          border-radius: 9999px;
-          border: 1px solid #ef4444;
-          background: #dc2626;
-          color: #ffffff;
-          font-size: 0.88rem;
-          font-weight: 600;
-          font-family: inherit;
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          cursor: pointer;
-          transition: border-color 0.18s ease, background 0.18s ease, transform 0.16s ease;
-        }
-        .va-end-pill:hover {
-          border-color: #f87171;
-          background: #ef4444;
-          transform: translateY(-1px);
-        }
-        .va-notice {
-          margin-top: 18px;
-          font-size: 0.82rem;
-          color: #a1a1aa;
-          max-width: 360px;
-          line-height: 1.5;
-        }
-        .va-handoff-card {
-          margin-top: 28px;
-          width: 100%;
-          max-width: 440px;
-          padding: 22px;
-          border-radius: 20px;
-          background: rgba(255,255,255,0.04);
-          border: 1px solid rgba(255,255,255,0.12);
-          box-shadow: 0 24px 60px rgba(0,0,0,0.65);
-          text-align: left;
-          animation: va-fade-up 0.28s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-        @keyframes va-fade-up {
-          from { opacity: 0; transform: translateY(10px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        .va-handoff-head {
-          display: flex;
-          align-items: flex-start;
-          justify-content: space-between;
-          gap: 12px;
-          margin-bottom: 16px;
-        }
-        .va-handoff-title {
-          font-size: 1.02rem;
-          font-weight: 600;
-          color: #ffffff;
-          margin: 0 0 4px;
-        }
-        .va-handoff-desc {
-          font-size: 0.82rem;
-          color: #8a8a93;
-          margin: 0;
-          line-height: 1.45;
-        }
-        .va-close-btn {
-          width: 28px;
-          height: 28px;
-          border-radius: 50%;
-          border: 1px solid rgba(255,255,255,0.12);
-          background: transparent;
-          color: #a1a1aa;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          flex-shrink: 0;
-        }
-        .va-close-btn:hover {
-          color: #ffffff;
-          border-color: rgba(255,255,255,0.28);
-        }
-        .va-field-group {
-          display: flex;
-          flex-direction: column;
-          gap: 6px;
-          margin-bottom: 12px;
-        }
-        .va-label {
-          font-size: 0.76rem;
-          font-weight: 500;
-          color: #a1a1aa;
-        }
-        .va-input, .va-textarea {
-          width: 100%;
-          border-radius: 12px;
-          background: rgba(255,255,255,0.04);
-          border: 1px solid rgba(255,255,255,0.12);
-          color: #ffffff;
-          font-size: 0.88rem;
-          font-family: inherit;
-          outline: none;
-          transition: border-color 0.16s ease;
-        }
-        .va-input {
-          height: 42px;
-          padding: 0 14px;
-        }
-        .va-textarea {
-          padding: 10px 14px;
-          resize: vertical;
-          min-height: 70px;
-        }
-        .va-input:focus, .va-textarea:focus {
-          border-color: rgba(255,255,255,0.38);
-        }
-        .va-handoff-err {
-          font-size: 0.8rem;
-          color: #f87171;
-          margin: 4px 0 12px;
-        }
-        .va-handoff-actions {
-          display: flex;
-          align-items: center;
-          justify-content: flex-end;
-          gap: 10px;
-          margin-top: 14px;
-        }
-        .va-btn-submit {
-          height: 40px;
-          padding: 0 20px;
-          border-radius: 9999px;
-          border: none;
-          background: #ffffff;
-          color: #09090b;
-          font-size: 0.86rem;
-          font-weight: 600;
-          font-family: inherit;
-          cursor: pointer;
-        }
-        .va-btn-submit:disabled {
-          opacity: 0.55;
-          cursor: default;
-        }
-        .va-handoff-done {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          padding: 6px 0 2px;
-        }
-        .va-done-badge {
-          width: 30px;
-          height: 30px;
-          border-radius: 50%;
-          background: #ffffff;
-          color: #09090b;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          flex-shrink: 0;
-        }
-        @media (max-width: 560px) {
-          .va-root {
-            padding: calc(var(--nav-height) + 18px) 16px 48px;
-          }
-          .va-orb-trigger {
-            width: 244px;
-            height: 244px;
-          }
-          .va-handoff-card {
-            padding: 18px;
-          }
-        }
-      `}</style>
-
-      <div className="va-mist" aria-hidden="true" />
-
-      <div className="va-inner">
-        <div className="va-kicker">
-          {variant === "sales" ? "Palama Advisory" : "Palama Voice"}
-        </div>
-
-        <h1 className="va-title">Talk with Palama.</h1>
-
-        <p className="va-sub">
-          Speak directly with a voice advisor about architecture, Co-Worker, Browser, or team rollouts.
-        </p>
-
-        <button
-          type="button"
-          className="va-orb-trigger"
-          onClick={() => {
-            if (!isActive) {
-              void startCall();
-            } else {
-              setMuted((m) => !m);
-            }
-          }}
-          aria-label={
-            !isActive
-              ? "Start voice conversation"
-              : muted
-                ? "Unmute microphone"
-                : "Mute microphone"
-          }
-        >
-          <canvas
-            ref={canvasRef}
-            style={{ width: "100%", height: "100%", display: "block" }}
-          />
-          <span className="va-orb-center">
-            {callState === "connecting" ? (
-              <Loader2 size={24} className="va-spin" />
-            ) : isActive && muted ? (
-              <MicOff size={24} />
-            ) : (
-              <Mic size={24} />
-            )}
-          </span>
-        </button>
-
-        <div className="va-status" aria-live="polite">
-          {statusText}
-        </div>
-
-        {!isActive ? (
-          <button
-            type="button"
-            className="va-start-btn"
-            onClick={() => void startCall()}
-          >
-            <Mic size={16} />
-            <span>Start conversation</span>
-          </button>
-        ) : (
-          <div className="va-call-controls">
-            <button
-              type="button"
-              className={`va-circle-btn ${muted ? "muted" : ""}`}
-              onClick={() => setMuted((m) => !m)}
-              aria-label={muted ? "Unmute microphone" : "Mute microphone"}
-              title={muted ? "Unmute" : "Mute"}
-            >
-              {muted ? <MicOff size={18} /> : <Mic size={18} />}
-            </button>
-
-            <button
-              type="button"
-              className="va-end-pill"
-              onClick={handleEndCall}
-            >
-              <PhoneOff size={16} />
-              <span>End</span>
-            </button>
+    <div id="contact" className={s.page} lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}>
+      <div>
+        {sales ? <h1 className={s.sales}>{copy.sales}</h1> : <h1>{copy.title}<span>{copy.accent}</span></h1>}
+        <p className={s.intro}>{sales ? copy.salesIntro : copy.intro}</p>
+        <a className={s.address} href="mailto:office@palamalab.com">
+          <Mail size={23} aria-hidden /><bdi>office@palamalab.com</bdi>
+        </a>
+        <section className={s.voice} aria-labelledby="voice-heading">
+          <div className={s.orb} aria-hidden="true">
+            <canvas ref={canvasRef} />
+            <span>{callState === "connecting" ? <Loader2 className={s.spin} /> : muted ? <MicOff /> : <Mic />}</span>
           </div>
-        )}
-
-        {notice && <p className="va-notice">{notice}</p>}
-
-        {handoff && (
-          <section className="va-handoff-card" aria-label="Team follow-up request">
-            <div className="va-handoff-head">
-              <div>
-                <h2 className="va-handoff-title">{handoff.title}</h2>
-                <p className="va-handoff-desc">
-                  {handoffDone
-                    ? "Your request is with the Palama team."
-                    : "Review or fill in the details requested by the advisor."}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="va-close-btn"
-                onClick={() => setHandoff(null)}
-                aria-label="Close form"
-              >
-                <X size={14} />
-              </button>
-            </div>
-
-            {handoffDone ? (
-              <div className="va-handoff-done">
-                <span className="va-done-badge">
-                  <Check size={15} strokeWidth={2.5} />
-                </span>
-                <p style={{ fontSize: "0.88rem", color: "#e4e4e7", margin: 0, lineHeight: 1.5 }}>
-                  Thank you, {handoff.values.name}. Someone from our team will email{" "}
-                  <strong>{handoff.values.email}</strong> shortly.
-                </p>
-              </div>
-            ) : (
-              <form onSubmit={(e) => void handleHandoffSubmit(e)}>
-                {handoff.fields.map((field) => (
-                  <div key={field.key} className="va-field-group">
-                    <label className="va-label" htmlFor={`va-field-${field.key}`}>
-                      {field.label}
-                    </label>
-                    {field.type === "textarea" ? (
-                      <textarea
-                        id={`va-field-${field.key}`}
-                        className="va-textarea"
-                        dir="auto"
-                        placeholder={field.placeholder}
-                        value={handoff.values[field.key] || ""}
-                        onChange={(e) => handleHandoffFieldChange(field.key, e.target.value)}
-                      />
-                    ) : (
-                      <input
-                        id={`va-field-${field.key}`}
-                        className="va-input"
-                        type={field.type}
-                        dir={field.type === "email" ? "ltr" : "auto"}
-                        required={field.required}
-                        placeholder={field.placeholder}
-                        value={handoff.values[field.key] || ""}
-                        onChange={(e) => handleHandoffFieldChange(field.key, e.target.value)}
-                      />
-                    )}
-                  </div>
-                ))}
-
-                {handoffError && <p className="va-handoff-err">{handoffError}</p>}
-
-                <div className="va-handoff-actions">
-                  <button
-                    type="submit"
-                    className="va-btn-submit"
-                    disabled={submittingHandoff}
-                  >
-                    {submittingHandoff ? "Sending..." : "Send request"}
-                  </button>
-                </div>
-              </form>
-            )}
-          </section>
-        )}
+          <div>
+            <h2 id="voice-heading">{copy.voice}</h2>
+            <p role="status">{voiceAvailable ? statusText : copy.unavailable}</p>
+            {voiceAvailable && <div className={s.controls}>
+              {!isActive ? (
+                <button type="button" onClick={() => void startCall()}>
+                  <Phone size={17} aria-hidden />{copy.start}
+                </button>
+              ) : <>
+                <button type="button" className={s.mute} aria-label={muted ? copy.unmute : copy.mute}
+                  onClick={() => setMuted(m => !m)} disabled={callState === "connecting"}>
+                  {muted ? <MicOff size={18} /> : <Mic size={18} />}
+                </button>
+                <button type="button" className={s.end} onClick={handleEndCall}>
+                  <PhoneOff size={17} aria-hidden />{copy.end}
+                </button>
+              </>}
+            </div>}
+          </div>
+        </section>
+        {notice && <p role="alert" className={s.error}>{notice}</p>}
+        <a className={s.other} href={localized(lang, sales ? "/contact" : "/contact/sales")}>
+          {sales ? copy.back : copy.sales}<ArrowUpRight aria-hidden size={18} />
+        </a>
       </div>
-    </main>
+
+      <section aria-labelledby="message-heading" className={s.form}>
+        {handoffDone ? (
+          <div role="status" className={s.success}>
+            <Check size={56} aria-hidden />
+            <h2 id="message-heading">{copy.sent}</h2>
+            <p>{copy.reply} <bdi>{handoff.values.email.trim()}</bdi></p>
+            <button type="button" onClick={() => {
+              setHandoff(buildDynamicHandoffState({}, null));
+              setHandoffDone(false);
+              setFromAdvisor(false);
+            }}>{copy.again}</button>
+          </div>
+        ) : <>
+          <h2 id="message-heading">{copy.form}</h2>
+          {fromAdvisor && <p role="status">{copy.followUp} <bdi>{handoff.title}</bdi></p>}
+          <form onSubmit={handleHandoffSubmit}>
+            {handoff.fields.map(field => {
+              const props = {
+                id: "contact-" + field.key,
+                name: field.key,
+                value: handoff.values[field.key] || "",
+                required: field.required || (field.key === "summary" && !fromAdvisor),
+                disabled: submittingHandoff,
+                dir: field.type === "email" ? "ltr" : "auto",
+                maxLength: field.key === "summary" ? 1200 : field.key === "name" ? 100 : field.key === "email" ? 160 : 240,
+                placeholder: field.key === "summary" ? copy.hint : labels[field.key] ? "" : field.placeholder,
+              };
+              return <div key={field.key}>
+                <label htmlFor={props.id}>{labels[field.key] || field.label}</label>
+                {field.type === "textarea" ? (
+                  <textarea {...props} onChange={e => handleHandoffFieldChange(field.key, e.target.value)} />
+                ) : (
+                  <input {...props} type={field.type} autoComplete={field.key === "name" || field.key === "email" ? field.key : "off"}
+                    onChange={e => handleHandoffFieldChange(field.key, e.target.value)} />
+                )}
+              </div>;
+            })}
+            {handoffError && <p className={s.error} role="alert">{handoffError}{" "}
+              {handoffError === copy.failed && <a href={"mailto:office@palamalab.com?body=" + encodeURIComponent(handoff.values.summary)}>
+                <bdi>office@palamalab.com</bdi>
+              </a>}
+            </p>}
+            <div className={s.actions}>
+              <button type="submit" disabled={submittingHandoff}>
+                {submittingHandoff ? copy.sending : copy.send}<ArrowRight size={18} aria-hidden />
+              </button>
+              <Link href="/legal/privacy">{copy.privacy}</Link>
+            </div>
+          </form>
+        </>}
+      </section>
+    </div>
   );
 }
