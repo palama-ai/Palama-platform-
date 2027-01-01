@@ -30,7 +30,7 @@ export function DashboardShell({ profile, children }: { profile: Profile; childr
     <div className={s.shell}>
       <header className={s.header}>
         <div className={s.top}>
-          <Link href={localized(lang, "/")} className={s.logo}><img alt="PalamaLab" src="/brand/darna.svg" width="155" height="32" /></Link>
+          <Link href={localized(lang, "/")} className={s.logo}><img alt="PalamaLab" src="/brand/palamalab-lockup.png" width="720" height="185" /></Link>
           <nav>
             <Link href="/dashboard" aria-current={path === "/dashboard" ? "page" : undefined}>{t("overview")}</Link>
             <Link href="/dashboard/devices" aria-current={path === "/dashboard/devices" ? "page" : undefined}>{t("devices")}</Link>
