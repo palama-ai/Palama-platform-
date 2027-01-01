@@ -11,11 +11,11 @@ import { newsCopy } from "@/app/news/copy";
 import MiloPreview from "@/app/milo/Preview";
 import { miloCopy } from "@/app/milo/copy";
 import type { GetStaticPropsContext, InferGetStaticPropsType } from "next";
-import { alternatives, locales, localized, origin, sections, translatedPaths, tag } from "@/lib/locales";
+import { alternatives, locales, localized, origin, translatedPaths, tag } from "@/lib/locales";
 import { marketing } from "@/lib/marketing";
 import { pricingCatalog } from "@/app/pricing/catalog";
 import PricingClient from "@/app/pricing/PricingClient";
-import LanguageMenu from "@/lib/LanguageMenu";
+import { SiteMenu } from "@/app/components/ui/Navigation";
 import styles from "./international.module.css";
 
 const WorkflowDemo = dynamic(() => import("@/app/use-cases/WorkflowDemo"));
@@ -90,14 +90,7 @@ export default function International({ lang, path, copy, plans, info, aboutLabe
       <meta name="twitter:card" content="summary_large_image" />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, "\\u003c") }} />
     </Head>
-    <header className={branded ? styles.homeHeader : undefined}>
-      <a href={href("/")} dir="ltr">{branded
-        ? <img width="156" height="40" src="/brand/darna.svg" alt="PalamaLab" />
-        : <><img width="28" height="28" src="/logo-light.png" alt="" /> PALAMA LAB</>}
-      </a>
-      <nav>{sections.slice(1).map(s => <a key={s} href={href(s)} aria-current={path === s ? "page" : undefined}>{pages[s][0]}</a>)}</nav>
-      <LanguageMenu lang={lang} path={path} />
-    </header>
+    <SiteMenu key={path} lang={lang} path={path} />
     {cases ? <main><WorkflowDemo lang={lang} /></main>
       : company ? <main><Company lang={lang} about={path === "/company/about"} /></main>
       : news ? <main><NewsClient lang={lang} /></main>
