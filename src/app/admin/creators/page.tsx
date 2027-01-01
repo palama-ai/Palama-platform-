@@ -14,6 +14,7 @@ const audience: Record<string, string> = {
   "under-5k": "Under 5K", "5k-25k": "5K – 25K", "25k-100k": "25K – 100K", "100k-plus": "100K+",
 };
 const pageSize = 20;
+const sortOptions = ["newest", "oldest", "az", "za"] as const;
 type Params = Record<string, string | string[] | undefined>;
 type Applicant = {
   id: string; full_name: string; email: string; category: string; primary_platform: string;
@@ -34,18 +35,22 @@ function filters(query: Params) {
   const status = !legacy && typeof query.status === "string" && statuses.includes(query.status) ? query.status : "";
   const track = typeof query.track === "string" && Object.hasOwn(tracks, query.track) ? query.track : "";
   const page = typeof query.page === "string" && /^[1-9]\d{0,5}$/.test(query.page) ? Number(query.page) : 1;
-  return { legacy, status, track, page };
+  const sort = sortOptions.find(value => value === query.sort) ?? "newest";
+  return { legacy, status, track, page, sort };
 }
 
-async function loadApplications({ legacy, status, track, page }: ReturnType<typeof filters>) {
+async function loadApplications({ legacy, status, track, page, sort }: ReturnType<typeof filters>) {
   const db = await createAdminClient();
   const from = (page - 1) * pageSize;
+  const alphabetical = sort === "az" || sort === "za";
+  const ascending = sort === "az" || sort === "oldest";
   if (legacy) {
     const platforms = (track ? [track] : Object.keys(tracks)).map(key => "creator:" + key);
     const { data, count, error } = await db.from("waitlist")
       .select("email,platform,created_at", { count: "exact" })
       .in("platform", platforms)
-      .order("created_at", { ascending: false }).order("email")
+      .order(alphabetical ? "email" : "created_at", { ascending })
+      .order(alphabetical ? "created_at" : "email").order("platform")
       .range(from, from + pageSize - 1).returns<Signup[]>();
     if (error || !data || count == null) return null;
     return { rows: data, count };
@@ -54,7 +59,7 @@ async function loadApplications({ legacy, status, track, page }: ReturnType<type
     .select("id,full_name,email,category,primary_platform,audience_size,channel_url,content_plan,status,created_at", { count: "exact" });
   if (status) request = request.eq("status", status);
   if (track) request = request.eq("category", track);
-  const { data, count, error } = await request.order("created_at", { ascending: false }).order("id")
+  const { data, count, error } = await request.order(alphabetical ? "full_name" : "created_at", { ascending }).order("id")
     .range(from, from + pageSize - 1).returns<Applicant[]>();
   if (error || !data || count == null) return null;
   return { rows: data, count };
@@ -99,14 +104,17 @@ export default async function CreatorApplications({ searchParams }: { searchPara
   if (!isAdminUser(user)) redirect("/dashboard");
 
   const selection = filters(await searchParams);
-  const { legacy, status, track, page } = selection;
+  const { legacy, status, track, page, sort } = selection;
+  const field = legacy ? "Email" : "Name";
+  const sortLabels = { newest: "Newest first", oldest: "Oldest first", az: field + " A–Z", za: field + " Z–A" };
   const result = await loadApplications(selection).catch(() => null);
   const pages = result ? Math.ceil(result.count / pageSize) : 0;
-  const href = (n: number) => {
+  const href = (n: number, signupView = legacy, clear = false) => {
     const params = new URLSearchParams();
-    if (legacy) params.set("view", "signups");
-    if (status) params.set("status", status);
-    if (track) params.set("track", track);
+    if (signupView) params.set("view", "signups");
+    if (!clear && !signupView && status) params.set("status", status);
+    if (!clear && track) params.set("track", track);
+    if (sort !== "newest") params.set("sort", sort);
     if (n > 1) params.set("page", String(n));
     return "/admin/creators" + (params.size ? "?" + params : "");
   };
@@ -119,8 +127,8 @@ export default async function CreatorApplications({ searchParams }: { searchPara
       </div>
       <h1><Clapperboard aria-hidden/> Creator Program</h1>
       <nav className={s.tabs}>
-        <Link href="/admin/creators" aria-current={!legacy ? "page" : undefined}>Applications</Link>
-        <Link href="/admin/creators?view=signups" aria-current={legacy ? "page" : undefined}>Email-only signups</Link>
+        <Link href={href(1, false)} aria-current={!legacy ? "page" : undefined}>Applications</Link>
+        <Link href={href(1, true)} aria-current={legacy ? "page" : undefined}>Email-only signups</Link>
       </nav>
       {legacy && <p>These creator signups only saved an email and track. They are separate from complete applications.</p>}
       <form action="/admin/creators" method="get" className={s.filters}>
@@ -137,13 +145,18 @@ export default async function CreatorApplications({ searchParams }: { searchPara
             {statuses.map(value => <option key={value} value={value}>{value[0].toUpperCase()+value.slice(1)}</option>)}
           </select>
         </label>}
-        <button type="submit">Filter</button>
-        {(status || track) && <a href={legacy ? "/admin/creators?view=signups" : "/admin/creators"}>Clear filters</a>}
+        <label>Sort by
+          <select name="sort" defaultValue={sort} key={sort}>
+            {sortOptions.map(value => <option key={value} value={value}>{sortLabels[value]}</option>)}
+          </select>
+        </label>
+        <button type="submit">Apply</button>
+        {(status || track) && <a href={href(1, legacy, true)}>Clear filters</a>}
       </form>
       {result ? <>
         <div className={s.row}>
           <h2>{legacy ? "Email-only signups" : "Applications"} <span>{result.count.toLocaleString("en")}</span></h2>
-          <span>Newest first · UTC</span>
+          <span>{sortLabels[sort]} · UTC</span>
         </div>
         {result.rows.length ? <ul className={s.list}>
           {result.rows.map(row => <Entry key={"id" in row ? row.id : row.email + row.platform} row={row}/>)}

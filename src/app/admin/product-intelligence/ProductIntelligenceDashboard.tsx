@@ -100,6 +100,8 @@ function Pill({ value }: { value: string }) {
 
 export default function ProductIntelligenceDashboard() {
   const [tab, setTab] = useState<Tab>('overview')
+  const [userSort, setUserSort] = useState('newest')
+  const [userPage, setUserPage] = useState(0)
   const [days, setDays] = useState(30)
   const [product, setProduct] = useState('palama-cowork')
   const [plan, setPlan] = useState('all')
@@ -131,7 +133,7 @@ export default function ProductIntelligenceDashboard() {
   }, [days, product, plan])
   const analyticsKey = `${query}:${refreshKey}`
   const loading = loadedAnalyticsKey !== analyticsKey
-  const panelKey = `${tab}:${days}:${product}:${plan}:${status}:${search}:${JSON.stringify(taskFilters)}:${refreshKey}`
+  const panelKey = `${tab}:${days}:${product}:${plan}:${status}:${search}:${JSON.stringify(taskFilters)}:${refreshKey}:${userSort}:${userPage}`
   const panelLoading = ['users', 'tasks', 'failures', 'feedback', 'alerts', 'models', 'economics'].includes(tab) && loadedPanelKey !== panelKey
   const refresh = useCallback(() => setRefreshKey((value) => value + 1), [])
 
@@ -147,16 +149,17 @@ export default function ProductIntelligenceDashboard() {
   useEffect(() => {
     let active = true
     if (!['users', 'tasks', 'failures', 'feedback', 'alerts', 'models', 'economics'].includes(tab)) return
+    const controller = new AbortController()
     let request: Promise<PanelData>
     if (tab === 'feedback') request = readJson<FeedbackListData>('/api/admin/product-intelligence/feedback')
     else if (tab === 'alerts') request = readJson<AlertsData>('/api/admin/product-intelligence/alerts')
     else if (tab === 'models' || tab === 'economics') {
       request = readJson<PricingData>('/api/admin/product-intelligence/pricing')
     } else if (tab === 'users') {
-      const userParams = new URLSearchParams({ days: String(days), page_size: '100', product })
+      const userParams = new URLSearchParams({ days: String(days), page_size: '100', product, sort: userSort, page: String(userPage) })
       if (plan !== 'all') userParams.set('plan', plan)
       if (search) userParams.set('search', search)
-      request = readJson<UserListData>(`/api/admin/product-intelligence/users?${userParams}`)
+      request = readJson<UserListData>(`/api/admin/product-intelligence/users?${userParams}`, { signal: controller.signal })
     } else {
       const taskParams = new URLSearchParams({ days: String(days), page_size: '100', product })
       if (plan !== 'all') taskParams.set('plan', plan)
@@ -176,10 +179,10 @@ export default function ProductIntelligenceDashboard() {
       request = readJson<TaskListData>(`/api/admin/product-intelligence/tasks?${taskParams}`)
     }
     request.then((data) => { if (active) { setPanel(data); if ('prices' in data) setPricing(data.prices); setError('') } })
-      .catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : 'Panel data unavailable') })
+      .catch((reason) => { if (active) { setPanel(null); setError(reason instanceof Error ? reason.message : 'Panel data unavailable') } })
       .finally(() => { if (active) setLoadedPanelKey(panelKey) })
-    return () => { active = false }
-  }, [tab, days, product, plan, status, search, taskFilters, refreshKey, panelKey])
+    return () => { active = false; controller.abort() }
+  }, [tab, days, product, plan, status, search, taskFilters, refreshKey, panelKey, userSort, userPage])
 
   const openTask = async (taskId: string) => {
     setSelectedTask({ loading: true })
@@ -263,11 +266,19 @@ export default function ProductIntelligenceDashboard() {
       <div><div className="pi-eyebrow">PRODUCT INTELLIGENCE</div><h1>{NAV.find(([key]) => key === tab)?.[1]}</h1><p>Measured product health for Palama Co-worker. Historical gaps stay visible.</p></div>
       <button className="pi-button secondary" onClick={refresh}><RefreshCw size={14} /> Refresh</button>
     </div>
-    <section className="pi-filters" aria-label="Analytics filters">
+    <section className="pi-filters" aria-label="Analytics filters" onChange={() => setUserPage(0)}>
       <label>Period<select value={days} onChange={(event) => setDays(Number(event.target.value))}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option><option value={365}>Last 12 months</option></select></label>
       <label>Product<select value={product} onChange={(event) => setProduct(event.target.value)}><option value="palama-cowork">Palama Co-worker</option><option value="palama-browser">Palama Browser</option></select></label>
       <label>Subscription<select value={plan} onChange={(event) => setPlan(event.target.value)}><option value="all">All plans</option><option value="access">Access</option><option value="flow">Flow</option><option value="prime">Prime</option></select></label>
       {['tasks', 'failures', 'users'].includes(tab) && <label className="pi-search"><Search size={14} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Task, user ID or email" /></label>}
+      {tab === 'users' && <label>Sort users by
+        <select value={userSort} onChange={event => setUserSort(event.target.value)}>
+          <option value="newest">Joined · Newest first</option>
+          <option value="oldest">Joined · Oldest first</option>
+          <option value="az">Email A–Z</option>
+          <option value="za">Email Z–A</option>
+        </select>
+      </label>}
     </section>
     <nav className="pi-tabs" aria-label="Product intelligence sections">
       {NAV.map(([key, label, Icon]) => <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}><Icon size={14} />{label}</button>)}
@@ -282,7 +293,7 @@ export default function ProductIntelligenceDashboard() {
     {!loading && tab === 'agent' && <StageTable rows={report.stages || []} versions={report.agent_versions || []} summary={report.summary || {}} />}
     {!loading && tab === 'economics' && <Economics report={report} pricing={pricing} />}
     {!loading && tab === 'models' && <Models rows={report.models || []} pricing={pricing} form={priceForm} setForm={setPriceForm} onSave={savePrice} />}
-    {!loading && tab === 'users' && <UserExplorer panel={panel as UserListData | null} loading={panelLoading} onOpen={openUser} />}
+    {!loading && tab === 'users' && <UserExplorer panel={panel as UserListData | null} loading={panelLoading} onOpen={openUser} onPage={setUserPage} />}
     {!loading && ['tasks', 'failures'].includes(tab) && <TaskExplorer tab={tab} panel={panel as TaskListData | null} loading={panelLoading} status={status} onStatusChange={setStatus} filters={taskFilters} onFiltersChange={setTaskFilters} onOpen={openTask} />}
     {!loading && tab === 'feedback' && <FeedbackPanel panel={panel as FeedbackListData | null} loading={panelLoading} message={feedbackMessage} setMessage={setFeedbackMessage} category={feedbackCategory} setCategory={setFeedbackCategory} rating={feedbackRating} setRating={setFeedbackRating} onSave={saveFeedback} onUpdate={updateFeedback} />}
     {!loading && tab === 'alerts' && <AlertsPanel panel={panel as AlertsData | null} loading={panelLoading} onEvaluate={evaluateAlerts} onUpdate={updateSetting} onRefresh={refresh} />}
@@ -514,10 +525,18 @@ function TaskExplorer({ tab, panel, loading, status, onStatusChange, filters, on
   </section>
 }
 
-function UserExplorer({ panel, loading, onOpen }: { panel: UserListData | null; loading: boolean; onOpen: (id: string) => void }) {
+function UserExplorer({ panel, loading, onOpen, onPage }: { panel: UserListData | null; loading: boolean; onOpen: (id: string) => void; onPage: (page: number) => void }) {
   if (loading) return <div className="pi-loading"><span className="pi-spinner" /> Loading user activity…</div>
   const rows = panel?.items || []
-  return <section className="pi-panel"><div className="pi-section-head"><div><h2>User intelligence</h2><p className="pi-subtitle">{panel?.total || 0} registered accounts; activity and costs use the selected period.</p></div></div>
+  const pages = panel ? Math.ceil(panel.total / panel.pageSize) : 0
+  return <section className="pi-panel"><div className="pi-section-head" style={{flexWrap:'wrap'}}>
+    <div><h2>User intelligence</h2><p className="pi-subtitle">{panel?.total ?? '—'} registered accounts · Activity and costs use the selected period.</p></div>
+    {panel && (pages > 1 || panel.page > 0) && <nav aria-label="User pages" className="pi-task-filters" style={{alignItems:'center'}}>
+      <button className="pi-button secondary" disabled={!panel.page} onClick={() => onPage(Math.max(0, Math.min(panel.page-1, pages-1)))}>Previous</button>
+      {panel.page < pages && <span>Page {panel.page + 1} of {pages}</span>}
+      <button className="pi-button secondary" disabled={panel.page + 1 >= pages} onClick={() => onPage(panel.page + 1)}>Next</button>
+    </nav>}
+  </div>
     {!rows.length ? <div className="pi-empty">No user records match these filters.</div> : <div className="pi-table-wrap"><table className="pi-table"><thead><tr><th>User</th><th>Registered</th><th>Plan</th><th>KPI inclusion</th><th>Activation</th><th>Tasks</th><th>Success rate</th><th>Avg duration</th><th>AI cost</th><th>Last activity</th><th>Follow up</th></tr></thead><tbody>{rows.map((row) => <tr key={row.user_id}><td><button onClick={() => onOpen(row.user_id)}>{row.email || shortId(row.user_id)}</button></td><td>{dateTime(row.registered_at)}</td><td>{row.subscription_plan || 'access'}</td><td><Pill value={row.analytics_excluded ? 'excluded_internal' : 'included'} /></td><td><Pill value={row.activation_status || 'not_enough_data'} /></td><td>{count(row.total_tasks)}</td><td>{percent(row.success_rate)}</td><td>{duration(row.average_duration_ms)}</td><td>{dollars(row.total_ai_cost_usd)}</td><td>{dateTime(row.last_activity)}</td><td>{count(row.follow_up_count)}</td></tr>)}</tbody></table></div>}
   </section>
 }

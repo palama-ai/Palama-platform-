@@ -78,3 +78,21 @@ test('a database error is distinct from an empty inbox', async () => {
   assert.match(await fixture().render(), /No applications yet/)
   assert.match(await fixture({ error: true }).render(), /Try again/)
 })
+
+test('sorts before pagination and keeps sort on refresh, navigation and clear filters', async () => {
+  for (const [sort, ascending] of [['az',true],['za',false],['oldest',true],['newest',false]]) {
+    for (const view of ['applications','signups']) {
+      const { render, calls } = fixture({ count: 45 })
+      const html = await render({ view, sort, page:'2', track:'tech' })
+      const name = view === 'signups' ? 'email' : 'full_name'
+      const key = ['az','za'].includes(sort) ? name : 'created_at'
+      assert.deepEqual(calls.find(call => call[0] === 'order'), ['order', key, { ascending }])
+      assert.deepEqual(calls.at(-1), ['range',20,39])
+      if (sort !== 'newest') {
+        assert.ok(html.includes('sort='+sort+'&amp;page=2'))
+        assert.ok(html.includes('sort='+sort+'&amp;page=3'))
+        assert.ok(html.includes('sort='+sort+'">Clear filters'))
+      }
+    }
+  }
+})
