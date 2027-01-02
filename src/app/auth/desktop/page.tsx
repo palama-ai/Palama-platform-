@@ -1,22 +1,29 @@
 "use client";
+import { oauthDestination } from '@/lib/coworkerReturn';
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ArrowUpRight, Check, Laptop, Loader2, LogOut } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, Laptop, Smartphone, Loader2, LogOut } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { AuthSplitShell, GoogleMark } from "../_components/AuthSplitShell";
 
 /**
- * Palama Desktop authorize page (browser OAuth handoff).
+ * Palama Co-Worker authorize page (browser OAuth handoff).
  * Enforces email verification before returning tokens
- * back to Palama Desktop via palama://auth.
+ * back to Palama Co-Worker via palama://auth.
  */
 export default function DesktopAuthPage() {
   const [status, setStatus] = useState<"checking" | "ready" | "sent" | "login">("checking");
   const [email, setEmail] = useState<string | null>(null);
   const [isApproved, setIsApproved] = useState<boolean>(false);
-  const state = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("state");
+  const query = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search);
+  const state = query?.get('state');
+  const mode = query?.get('client');
+  const mobile = mode === 'mobile' || mode === 'preview';
+  const [ticket, setTicket] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [opening, setOpening] = useState(false);
   const desktopState = state && /^[a-zA-Z0-9._-]{8,128}$/.test(state) ? state : null;
   const [oauthBusy, setOauthBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,13 +31,13 @@ export default function DesktopAuthPage() {
   const router = useRouter();
   const supabase = createClient();
 
+  const selfNext = desktopState
+    ? '/auth/desktop?state=' + desktopState + (mobile ? '&client=' + mode : '')
+    : '/auth/desktop';
+
   useEffect(() => {
     let cancelled = false;
-    const reqState = desktopState;
-    const desktopReturnPath = reqState
-      ? `/auth/desktop?state=${encodeURIComponent(reqState)}`
-      : "/auth/desktop";
-
+    const desktopReturnPath = selfNext;
     (async () => {
       const { data } = await supabase.auth.getSession();
       if (cancelled) return;
@@ -66,11 +73,7 @@ export default function DesktopAuthPage() {
     return () => {
       cancelled = true;
     };
-  }, [router, supabase, desktopState]);
-
-  const selfNext = desktopState
-    ? `/auth/desktop?state=${encodeURIComponent(desktopState)}`
-    : "/auth/desktop";
+  }, [router, supabase, selfNext]);
 
   const handleGoogleConnect = async () => {
     setError(null);
@@ -79,7 +82,7 @@ export default function DesktopAuthPage() {
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(selfNext)}`,
+          redirectTo: oauthDestination(selfNext),
         },
       });
       if (oauthError) throw oauthError;
@@ -101,6 +104,26 @@ export default function DesktopAuthPage() {
     const session = data.session;
     if (!session) {
       setStatus("login");
+      return;
+    }
+    if (mobile) {
+      if (!desktopState || !/^[a-f0-9]{64}$/.test(desktopState)) {
+        setError('Start a new sign-in from Palama Co-Worker.'); return;
+      }
+      setOpening(true); setError(null); setCopied(false);
+      try {
+        const res = await fetch('/api/auth/coworker', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({challenge:desktopState}),
+        });
+        if (!res.ok) throw Error();
+        const { ticket: sealed } = await res.json();
+        if (!sealed) throw Error();
+        setTicket(sealed);
+        setStatus('sent');
+        if (mode === 'mobile') window.location.href = 'palama-coworker://signin#' + sealed;
+      } catch { setError('Could not connect. Refresh and try again.'); }
+      finally { setOpening(false); }
       return;
     }
     const params = new URLSearchParams({
@@ -131,28 +154,28 @@ export default function DesktopAuthPage() {
             marginBottom: 10,
           }}
         >
-          <Laptop size={13} />
-          <span>Desktop Handoff</span>
+          {mobile ? <Smartphone size={13} /> : <Laptop size={13} />}
+          <span>PalamaLab</span>
         </div>
 
         <h1 className="pa-title">
           {status === "sent"
-            ? "Opening Palama"
+            ? mode === "preview" ? "Return to Expo Go" : "Opening Palama Co-Worker"
             : status === "login"
-            ? "Connect desktop app"
+            ? "Connect Palama Co-Worker"
             : isApproved
-            ? "Authorize desktop app"
+            ? "Connect Palama Co-Worker"
             : "Check your connection"}
         </h1>
 
         <p className="pa-sub">
           {status === "checking" && "Checking your active Palama session..."}
-          {status === "login" && "Sign in or create an account to connect Palama Co-Worker on Windows."}
+          {status === "login" && "Sign in or create an account to connect Palama Co-Worker."}
           {status === "ready" &&
             (isApproved
-              ? "Confirm authorization to sign in inside the Palama Desktop application."
+              ? "Confirm this account to continue in Palama Co-Worker."
               : "We could not verify your account. Refresh this page to try again.")}
-          {status === "sent" && "Your session is ready. Switch back to the Palama Desktop window if it is already in focus."}
+          {status === "sent" && (mode === "preview" ? "Copy the temporary pass, switch to Expo Go and tap Finish sign-in within two minutes. Never share this pass." : "Switch back to Palama Co-Worker to continue.")}
         </p>
       </div>
 
@@ -255,8 +278,8 @@ export default function DesktopAuthPage() {
             </div>
           </div>
 
-          <button type="button" className="pa-submit" onClick={authorize}>
-            <span>{isApproved ? "Authorize & Open Palama" : "Return to Palama Desktop"}</span>
+          <button type="button" className="pa-submit" disabled={opening} onClick={authorize}>
+            <span>{opening ? "Connecting…" : mode === "preview" ? "Connect to Expo Go" : "Open Palama Co-Worker"}</span>
             <ArrowUpRight size={15} />
           </button>
 
@@ -313,14 +336,14 @@ export default function DesktopAuthPage() {
               <Check size={12} strokeWidth={2.5} />
             </span>
             <span style={{ fontSize: "0.88rem", color: "#141827", fontWeight: 500 }}>
-              Session handed off to desktop app
+              Palama Co-Worker
             </span>
           </div>
 
-          <button type="button" className="pa-submit" onClick={authorize}>
-            <span>Open Palama Desktop again</span>
+          {mode === "preview" ? <button type="button" className="pa-submit" onClick={async () => { try { await navigator.clipboard.writeText("palama-pass." + ticket); setCopied(true); } catch { setError("Allow clipboard access and retry."); } }}>{copied ? "Copied" : "Copy temporary pass"}</button> : <button type="button" className="pa-submit" disabled={opening} onClick={authorize}>
+            <span>Open Palama Co-Worker again</span>
             <ArrowUpRight size={15} />
-          </button>
+          </button>}
 
           <button type="button" className="pa-ghost" onClick={() => setStatus("ready")}>
             Back

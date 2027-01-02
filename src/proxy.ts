@@ -1,3 +1,4 @@
+import { coworkerReturn, returnCookie } from './lib/coworkerReturn'
 import { NextResponse, type NextRequest } from 'next/server'
 import { languageCookie, localized, preferredLanguage, translatedPaths } from './lib/locales'
 import { updateSession } from './utils/supabase/middleware'
@@ -32,6 +33,16 @@ function corsHeaders(request: NextRequest): Record<string, string> {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
+
+  const pending = coworkerReturn(request.cookies.get(returnCookie)?.value)
+  if (pathname === '/' && pending && request.nextUrl.searchParams.has('code')) {
+    const target = request.nextUrl.clone()
+    target.pathname = '/auth/callback'
+    target.searchParams.set('next', pending)
+    const response = NextResponse.redirect(target)
+    response.headers.set('Cache-Control', 'private, no-store')
+    return response
+  }
 
   if (translatedPaths.some(section => section === pathname)) {
     // Respect an explicit English link regardless of browser preferences.

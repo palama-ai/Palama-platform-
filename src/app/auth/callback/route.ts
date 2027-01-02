@@ -1,3 +1,5 @@
+import { cookies } from 'next/headers'
+import { coworkerReturn, returnCookie } from '@/lib/coworkerReturn'
 import type { EmailOtpType } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
@@ -39,7 +41,10 @@ async function resolvePostAuthDestination(
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
-  const requestedNext = searchParams.get('type') === 'recovery' ? '/auth/reset-password' : isSafeNextPath(searchParams.get('next'))
+  const jar = await cookies()
+  const pending = coworkerReturn(jar.get(returnCookie)?.value)
+  if (pending && (code || searchParams.has('error'))) jar.delete(returnCookie)
+  const requestedNext = searchParams.get('type') === 'recovery' ? '/auth/reset-password' : isSafeNextPath(searchParams.get('next') || (code || searchParams.has('error') ? pending : null))
   const isLocalEnv = process.env.NODE_ENV === 'development'
   const redirectBase = isLocalEnv ? origin : trustedHostForOrigin(request, origin)
 
@@ -64,6 +69,7 @@ export async function GET(request: Request) {
     }
   }
 
+  if (coworkerReturn(requestedNext)) return NextResponse.redirect(redirectBase + requestedNext)
   if (requestedNext === '/auth/reset-password') {
     return NextResponse.redirect(`${origin}/auth/forgot-password?expired=1`)
   }

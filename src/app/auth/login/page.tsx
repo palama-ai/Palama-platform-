@@ -1,4 +1,5 @@
 "use client";
+import { oauthDestination } from '@/lib/coworkerReturn';
 
 import { useLabels } from "@/app/_account/locale";
 import { auth } from "../_components/copy";
@@ -136,7 +137,7 @@ function LoginPageContent() {
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
+          redirectTo: oauthDestination(nextPath),
         },
       });
       if (oauthError) throw oauthError;

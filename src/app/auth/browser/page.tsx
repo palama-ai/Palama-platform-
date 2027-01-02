@@ -1,4 +1,5 @@
 "use client";
+import { oauthDestination } from '@/lib/coworkerReturn';
 
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
@@ -175,7 +176,7 @@ function BrowserAuthContent() {
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(selfNext)}`,
+          redirectTo: oauthDestination(selfNext),
         },
       });
       if (oauthError) throw oauthError;
